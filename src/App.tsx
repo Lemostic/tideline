@@ -7,6 +7,7 @@ import 'dayjs/locale/zh-cn';
 import { BrandMark } from '@/components/Icon';
 import { buildAntdTheme } from '@/lib/antdTheme';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { LiquidGlassFilters } from '@/components/LiquidGlassFilters';
 import { NewBoardModal } from '@/components/NewBoardModal';
 import { SearchDialog } from '@/components/SearchDialog';
 import { Sidebar } from '@/components/Sidebar';
@@ -14,8 +15,10 @@ import { TaskDrawer } from '@/components/TaskDrawer';
 import { ToastStack } from '@/components/ToastStack';
 import { TopBar } from '@/components/TopBar';
 import { BoardPage } from '@/pages/BoardPage';
+import { BoardsPage } from '@/pages/BoardsPage';
 import { BoardSetDetailPage } from '@/pages/BoardSetDetailPage';
 import { BoardSetsPage } from '@/pages/BoardSetsPage';
+import { CockpitPage } from '@/pages/CockpitPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { GoalDetailPage } from '@/pages/GoalDetailPage';
 import { GoalsPage } from '@/pages/GoalsPage';
@@ -27,6 +30,7 @@ import { TeamPage } from '@/pages/TeamPage';
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage';
 import { RequirementPage } from '@/pages/RequirementPage';
 import { TemplatesPage } from '@/pages/TemplatesPage';
+import { TimelinePage } from '@/pages/TimelinePage';
 import { TrashPage } from '@/pages/TrashPage';
 import { WorkbenchPage } from '@/pages/WorkbenchPage';
 import { useAppStore } from '@/store/appStore';
@@ -35,6 +39,7 @@ import { applyTheme } from '@/lib/theme';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useUiStore } from '@/store/uiStore';
 import { isUpdateCheckDue, useUpdateStore } from '@/store/updateStore';
+import { useGlassPointer } from '@/hooks/useGlassPointer';
 
 export default function App() {
   const init = useAppStore((state) => state.init);
@@ -47,10 +52,14 @@ export default function App() {
   const cardSize = useSettingsStore((state) => state.cardSize);
   // antd 组件跟随同一套预设/自定义主题;主题变化时重建 ThemeConfig
   const antdTheme = useMemo(() => buildAntdTheme(themeId, customTheme), [themeId, customTheme]);
+  const shellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     dayjs.locale('zh-cn');
   }, []);
+
+  // 液态玻璃材质：指针位置驱动外壳高光
+  useGlassPointer(shellRef);
 
   useEffect(() => {
     void init();
@@ -95,7 +104,8 @@ export default function App() {
     <ConfigProvider theme={antdTheme} locale={zhCN}>
       <AntdApp>
         <HashRouter>
-          <div className="app-shell app-shell--glass">
+          <div className="app-shell app-shell--glass" ref={shellRef}>
+            <LiquidGlassFilters />
             <Sidebar />
             <div className="app-main">
               <TopBar />
@@ -118,6 +128,11 @@ export default function App() {
                   <Route path="/data" element={<Navigate to="/settings?tab=data" replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
+                  {/* 液态玻璃线沿用的旧地址，避免历史链接 404 */}
+                  <Route path="/insights" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="/cockpit" element={<CockpitPage />} />
+                  <Route path="/boards" element={<BoardsPage />} />
+                  <Route path="/timeline" element={<TimelinePage />} />
                   {/* 使用统计已下线（偏离看板工具定位）；保留路由重定向，旧链接不会 404 */}
                   <Route path="/usage" element={<Navigate to="/" replace />} />
                   <Route path="/board/:boardId" element={<BoardPage />} />

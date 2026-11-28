@@ -513,8 +513,10 @@ function KpiCard({ label, value, sub, icon, tone, progress }: KpiCardProps) {
           <Icon name={icon} size={14} />
         </span>
       </div>
-      <div className="dash-kpi-value">{value}</div>
-      {sub ? <div className="dash-kpi-sub">{sub}</div> : null}
+      <div className="dash-kpi-figure">
+        <span className="dash-kpi-value">{value}</span>
+        {sub ? <span className="dash-kpi-sub">{sub}</span> : null}
+      </div>
       {progress !== undefined ? (
         <div className="dash-kpi-progress">
           <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -526,7 +528,8 @@ function KpiCard({ label, value, sub, icon, tone, progress }: KpiCardProps) {
 
 function TrendChart({ points }: { points: TrendPoint[] }) {
   const width = 760;
-  const height = 250;
+  // 高宽比压扁到 4:1，卡片变宽时曲线不会跟着长成一整屏
+  const height = 196;
   const pad = { top: 18, right: 16, bottom: 30, left: 34 };
   const innerWidth = width - pad.left - pad.right;
   const innerHeight = height - pad.top - pad.bottom;

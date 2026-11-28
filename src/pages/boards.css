@@ -1,0 +1,8 @@
+/* 全部看板：页面头沿用全站 PageHeadBand，这里只管卡片网格 */
+
+.boards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width), 1fr));
+  gap: var(--card-gap);
+  padding-top: 14px;
+}
