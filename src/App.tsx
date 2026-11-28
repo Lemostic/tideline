@@ -95,7 +95,7 @@ export default function App() {
     <ConfigProvider theme={antdTheme} locale={zhCN}>
       <AntdApp>
         <HashRouter>
-          <div className="app-shell">
+          <div className="app-shell app-shell--glass">
             <Sidebar />
             <div className="app-main">
               <TopBar />
