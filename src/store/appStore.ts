@@ -1425,6 +1425,8 @@ async function seedDemoIfNeeded(): Promise<boolean> {
       labels: ['决策'],
     });
     await addSubtasks(archCard, [{ title: '对比 Electron / Tauri', done: true }]);
+    // 卡片放在「已完成」列，状态也要一致，否则计数和列对不上
+    await api.updateCard({ id: archCard.id, patch: { completed: true } });
     const doneCard = await api.createCard({
       boardId: product.id,
       listId: productDone.id,

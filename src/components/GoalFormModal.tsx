@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { DatePicker } from '@/components/DatePicker';
+import { useMemo, useState } from 'react';
+import { createForm } from '@formily/core';
+import { Field, FormProvider } from '@formily/react';
+import { FormItem, Input, Select } from '@formily/antd-v5';
+import { Button, DatePicker as AntdDatePicker, Slider } from 'antd';
+import dayjs from 'dayjs';
 import { Modal } from '@/components/Modal';
 import { descendantGoalIds } from '@/lib/goals';
 import type { Goal, GoalScope, GoalStatus } from '@/lib/types';
@@ -15,6 +19,43 @@ const STATUS_OPTIONS: Array<{ key: GoalStatus; label: string }> = [
   { key: 'completed', label: '已达成' },
   { key: 'archived', label: '已归档' },
 ];
+
+interface GoalFormValues {
+  title: string;
+  description: string;
+  scope: GoalScope;
+  status: GoalStatus;
+  startDate: string;
+  dueDate: string;
+  manualProgress: number;
+  parent: string;
+}
+
+/** Formily 字段与字符串日期契约(YYYY-MM-DD / 空串)的桥接 */
+function StrDateInput({
+  value,
+  onChange,
+  ...rest
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+  'aria-label'?: string;
+}) {
+  const parsed = value ? dayjs(value) : null;
+  return (
+    <AntdDatePicker
+      {...rest}
+      value={parsed && parsed.isValid() ? parsed : null}
+      onChange={(next, _dateString) => {
+        void _dateString;
+        onChange?.(next ? next.format('YYYY-MM-DD') : '');
+      }}
+      format="YYYY-MM-DD"
+      allowClear
+      style={{ width: '100%' }}
+    />
+  );
+}
 
 interface GoalFormModalProps {
   open: boolean;
@@ -42,7 +83,7 @@ interface ParentOption {
   disabled: boolean;
 }
 
-/** 新建 / 编辑目标：层级、周期、状态与手动进度。 */
+/** 新建 / 编辑目标：层级、周期、状态与手动进度。表单由 Formily 管理。 */
 export function GoalFormModal({
   open,
   mode,
@@ -52,30 +93,27 @@ export function GoalFormModal({
   onClose,
   onSubmit,
 }: GoalFormModalProps) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [scope, setScope] = useState<GoalScope>('team');
-  const [status, setStatus] = useState<GoalStatus>('active');
-  const [startDate, setStartDate] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [manualProgress, setManualProgress] = useState(0);
-  const [parent, setParent] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setTitle(initial?.title ?? '');
-    setDescription(initial?.description ?? '');
-    setScope(initial?.scope ?? 'team');
-    setStatus(initial?.status ?? 'active');
-    setStartDate(initial?.startDate ?? '');
-    setDueDate(initial?.dueDate ?? '');
-    setManualProgress(initial?.manualProgress ?? 0);
-    setParent(initial?.parentId ?? parentId ?? '');
-    setError(null);
-    setBusy(false);
-  }, [open, initial, parentId]);
+  const initialKey = `${open}|${initial?.id ?? 'new'}|${parentId ?? ''}`;
+  const form = useMemo(
+    () =>
+      createForm<GoalFormValues>({
+        initialValues: {
+          title: initial?.title ?? '',
+          description: initial?.description ?? '',
+          scope: initial?.scope ?? 'team',
+          status: initial?.status ?? 'active',
+          startDate: initial?.startDate ?? '',
+          dueDate: initial?.dueDate ?? '',
+          manualProgress: initial?.manualProgress ?? 0,
+          parent: initial?.parentId ?? parentId ?? '',
+        },
+      }),
+    // 打开/切换目标/预填父目标时重建表单
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [initialKey],
+  );
 
   const parentOptions = useMemo<ParentOption[]>(() => {
     const invalidIds = initial ? descendantGoalIds(initial.id, goals) : new Set<string>();
@@ -109,157 +147,117 @@ export function GoalFormModal({
   const handleSubmit = async () => {
     if (busy) return;
     setBusy(true);
-    setError(null);
     try {
+      const values = await form.submit<GoalFormValues>();
       await onSubmit({
-        title: title.trim(),
-        description: description.trim(),
-        scope,
-        status,
-        startDate: startDate || null,
-        dueDate: dueDate || null,
-        manualProgress,
-        parentId: parent || null,
+        title: values.title.trim(),
+        description: values.description.trim(),
+        scope: values.scope,
+        status: values.status,
+        startDate: values.startDate || null,
+        dueDate: values.dueDate || null,
+        manualProgress: values.manualProgress,
+        parentId: values.parent || null,
       });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (!form.invalid) throw reason;
+      // 校验失败由 Formily 在字段旁提示
+    } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal
-      title={mode === 'create' ? (parent ? '新建子目标' : '新建目标') : '编辑目标'}
-      subtitle="目标可以关联任务，进度会按任务完成度自动回写"
-      onClose={() => (busy ? undefined : onClose())}
-      width="wide"
-      footer={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
-            取消
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void handleSubmit()} disabled={busy}>
-            {busy ? '保存中…' : '保存目标'}
-          </button>
-        </>
-      }
-    >
-      <div className="goal-form">
-        <label className="goal-form-field">
-          <span>目标名称</span>
-          <input
-            className="input"
-            value={title}
-            autoFocus
-            maxLength={80}
-            placeholder="比如：Q4 完成产品 1.0 发布"
-            onChange={(event) => setTitle(event.target.value)}
-            aria-label="目标名称"
-          />
-        </label>
-
-        <label className="goal-form-field">
-          <span>描述</span>
-          <textarea
-            className="input goal-form-textarea"
-            value={description}
-            maxLength={240}
-            placeholder="目标背景、成功标准或关键结果"
-            onChange={(event) => setDescription(event.target.value)}
-            aria-label="目标描述"
-          />
-        </label>
-
-        <div className="goal-form-grid">
-          <label className="goal-form-field">
-            <span>层级</span>
-            <select
-              className="select"
-              value={scope}
-              onChange={(event) => setScope(event.target.value as GoalScope)}
-              aria-label="目标层级"
-            >
-              {SCOPE_OPTIONS.map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="goal-form-field">
-            <span>状态</span>
-            <select
-              className="select"
-              value={status}
-              onChange={(event) => setStatus(event.target.value as GoalStatus)}
-              aria-label="目标状态"
-            >
-              {STATUS_OPTIONS.map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="goal-form-field">
-            <span>开始日期</span>
-            <DatePicker
-              value={startDate}
-              onChange={setStartDate}
-              ariaLabel="目标开始日期"
-            />
-          </label>
-          <label className="goal-form-field">
-            <span>截止日期</span>
-            <DatePicker
-              value={dueDate}
-              onChange={setDueDate}
-              ariaLabel="目标截止日期"
-            />
-          </label>
-        </div>
-
-        <label className="goal-form-field">
-          <span>父目标（可选）</span>
-          <select
-            className="select"
-            value={parent}
-            onChange={(event) => setParent(event.target.value)}
-            aria-label="父目标"
-          >
-            <option value="">无（顶层目标）</option>
-            {parentOptions.map(({ goal, depth, disabled }) => (
-              <option key={goal.id} value={goal.id} disabled={disabled}>
-                {`${'　'.repeat(depth)}${depth > 0 ? '└ ' : ''}${goal.title}`}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="goal-form-field">
-          <span>
-            手动进度：{manualProgress}%
-            <em className="goal-form-hint">
-              有子目标或关联任务时，进度会自动计算并覆盖手动值
-            </em>
-          </span>
-          <div className="goal-form-progress">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={manualProgress}
-              onChange={(event) => setManualProgress(Number(event.target.value))}
-              aria-label="手动进度"
-            />
-            <span className="goal-form-progress-value">{manualProgress}%</span>
-          </div>
-        </div>
-
-        {error ? <p className="goal-form-error">{error}</p> : null}
-      </div>
-    </Modal>
+    <FormProvider form={form}>
+      <Modal
+        title={mode === 'create' ? (initial?.parentId ?? parentId ? '新建子目标' : '新建目标') : '编辑目标'}
+        subtitle="目标可以关联任务，进度会按任务完成度自动回写"
+        onClose={() => (busy ? undefined : onClose())}
+        width="wide"
+        footer={
+          <>
+            <Button type="text" onClick={onClose} disabled={busy}>
+              取消
+            </Button>
+            <Button type="primary" loading={busy} onClick={() => void handleSubmit()}>
+              保存目标
+            </Button>
+          </>
+        }
+      >
+        <Field
+          name="title"
+          title="目标名称"
+          required
+          decorator={[FormItem]}
+          component={[
+            Input,
+            { placeholder: '比如：Q4 完成产品 1.0 发布', maxLength: 80, 'aria-label': '目标名称' },
+          ]}
+        />
+        <Field
+          name="description"
+          title="描述"
+          decorator={[FormItem]}
+          component={[
+            Input.TextArea,
+            { placeholder: '目标背景、成功标准或关键结果', maxLength: 240, 'aria-label': '目标描述', autoSize: { minRows: 3, maxRows: 6 } },
+          ]}
+        />
+        <Field
+          name="scope"
+          title="层级"
+          decorator={[FormItem]}
+          component={[Select, { options: SCOPE_OPTIONS.map(({ key, label }) => ({ value: key, label })), 'aria-label': '目标层级' }]}
+        />
+        <Field
+          name="status"
+          title="状态"
+          decorator={[FormItem]}
+          component={[Select, { options: STATUS_OPTIONS.map(({ key, label }) => ({ value: key, label })), 'aria-label': '目标状态' }]}
+        />
+        <Field
+          name="startDate"
+          title="开始日期"
+          decorator={[FormItem]}
+          component={[StrDateInput, { 'aria-label': '目标开始日期' }]}
+        />
+        <Field
+          name="dueDate"
+          title="截止日期"
+          decorator={[FormItem]}
+          component={[StrDateInput, { 'aria-label': '目标截止日期' }]}
+        />
+        <Field
+          name="parent"
+          title="父目标（可选）"
+          decorator={[FormItem]}
+          component={[
+            Select,
+            {
+              allowClear: true,
+              placeholder: '无（顶层目标）',
+              'aria-label': '父目标',
+              options: [
+                { value: '', label: '无（顶层目标）' },
+                ...parentOptions.map(({ goal, depth, disabled }) => ({
+                  value: goal.id,
+                  disabled,
+                  label: `${'　'.repeat(depth)}${depth > 0 ? '└ ' : ''}${goal.title}`,
+                })),
+              ],
+            },
+          ]}
+        />
+        <Field
+          name="manualProgress"
+          title="手动进度"
+          decorator={[FormItem]}
+          description="有子目标或关联任务时，进度会自动计算并覆盖手动值"
+          component={[Slider, { min: 0, max: 100, step: 5, style: { margin: '8px 4px' }, tooltip: { formatter: (value?: number) => `${value ?? 0}%` }, 'aria-label': '手动进度' }]}
+        />
+      </Modal>
+    </FormProvider>
   );
 }
 

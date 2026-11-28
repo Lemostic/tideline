@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { createForm } from '@formily/core';
+import { Field, FormProvider } from '@formily/react';
+import { FormItem, Input } from '@formily/antd-v5';
+import { Button, Checkbox } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
 import { EmptyState, Modal } from '@/components/Modal';
@@ -83,7 +87,7 @@ export function TeamPage() {
       <PageHeadBand
         eyebrow="项目管理 · 多项目资源"
         title="项目空间"
-        description="每个项目独立维护成员、角色、元数据、周末加班与绩效；像看板一样自由增删改，数据只在本机。"
+        description="成员、角色、请假与加班台账按项目独立维护，数据只在本机。"
         readouts={[
           { label: '项目', value: projects.length },
           { label: '进行中', value: activeCount },
@@ -104,7 +108,13 @@ export function TeamPage() {
         }
       />
 
-      <section className="team-stats" aria-label="项目概览">
+      {/* 空项目时三张全 0 读数卡只是噪音，有数据后再出现 */}
+      {projects.length > 0 ||
+      overtimeDoneTotal > 0 ||
+      overtimeAbsenceTotal > 0 ||
+      snapshot.performanceRecords.length > 0 ||
+      snapshot.leaveRecords.length > 0 ? (
+        <section className="team-stats" aria-label="项目概览">
         <div className="team-stat">
           <span>累计加班</span>
           <strong>
@@ -132,6 +142,7 @@ export function TeamPage() {
           <div className="team-stat-hint">{snapshot.leaveRecords.length} 条请假记录</div>
         </div>
       </section>
+      ) : null}
 
       {projects.length === 0 ? (
         <section className="team-panel">
@@ -286,6 +297,44 @@ export function TeamPage() {
   );
 }
 
+interface ProjectFormValues {
+  name: string;
+  description: string;
+  color: string;
+  starred: boolean;
+}
+
+function ProjectColorPicker({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
+  const color = value ?? PROJECT_COLORS[0];
+  return (
+    <div className="project-color-picker">
+      {PROJECT_COLORS.map((item) => (
+        <button
+          key={item}
+          type="button"
+          aria-label={`项目颜色 ${item}`}
+          className={`project-color-option${color === item ? ' is-selected' : ''}`}
+          style={{ backgroundColor: item }}
+          onClick={() => onChange?.(item)}
+        />
+      ))}
+      <Input
+        value={color}
+        maxLength={16}
+        aria-label="自定义项目颜色"
+        onChange={(event) => onChange?.(event.target.value)}
+        className="project-color-input"
+      />
+    </div>
+  );
+}
+
 function ProjectModal({
   open,
   project,
@@ -302,113 +351,94 @@ function ProjectModal({
     starred: boolean;
   }) => Promise<void>;
 }) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [color, setColor] = useState<string>(PROJECT_COLORS[0]);
-  const [starred, setStarred] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setName(project?.name ?? '');
-    setDescription(project?.description ?? '');
-    setColor(project?.color ?? PROJECT_COLORS[0]);
-    setStarred(project?.starred ?? false);
-    setBusy(false);
-    setError(null);
-  }, [open, project]);
+  const initialKey = `${open}|${project?.id ?? 'new'}`;
+  const form = useMemo(
+    () =>
+      createForm<ProjectFormValues>({
+        initialValues: {
+          name: project?.name ?? '',
+          description: project?.description ?? '',
+          color: project?.color ?? PROJECT_COLORS[0],
+          starred: project?.starred ?? false,
+        },
+      }),
+    // 打开/切换项目时重建表单
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [initialKey],
+  );
 
   if (!open) return null;
 
   const submit = async () => {
-    if (!name.trim()) {
-      setError('请填写项目名称');
-      return;
-    }
+    if (busy) return;
     setBusy(true);
-    setError(null);
     try {
-      await onSubmit({ name: name.trim(), description: description.trim(), color, starred });
+      const values = await form.submit<ProjectFormValues>();
+      await onSubmit({
+        name: values.name.trim(),
+        description: values.description.trim(),
+        color: values.color,
+        starred: values.starred,
+      });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      // 名称缺失的校验失败由 Formily 在字段旁提示
+      if (!form.invalid) throw reason;
+    } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal
-      title={project ? '编辑项目' : '新建项目'}
-      subtitle="项目是成员、角色、加班与绩效的独立容器"
-      onClose={() => (busy ? undefined : onClose())}
-      footer={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
-            取消
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? '保存中…' : '保存项目'}
-          </button>
-        </>
-      }
-    >
-      <div className="team-form">
-        <label className="team-form-field">
-          <span>项目名称</span>
-          <input
-            className="input"
-            value={name}
-            autoFocus
-            maxLength={60}
-            placeholder="例如：潮线 2.0 商业化"
-            onChange={(event) => setName(event.target.value)}
-            aria-label="项目名称"
-          />
-        </label>
-        <label className="team-form-field">
-          <span>项目说明</span>
-          <textarea
-            className="input team-form-textarea"
-            value={description}
-            maxLength={300}
-            placeholder="目标、范围、当前阶段等"
-            onChange={(event) => setDescription(event.target.value)}
-            aria-label="项目说明"
-          />
-        </label>
-        <div className="team-form-field">
-          <span>项目颜色</span>
-          <div className="project-color-picker">
-            {PROJECT_COLORS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-label={`项目颜色 ${item}`}
-                className={`project-color-option${color === item ? ' is-selected' : ''}`}
-                style={{ backgroundColor: item }}
-                onClick={() => setColor(item)}
-              />
-            ))}
-            <input
-              type="text"
-              className="input project-color-input"
-              value={color}
-              maxLength={16}
-              aria-label="自定义项目颜色"
-              onChange={(event) => setColor(event.target.value)}
-            />
-          </div>
-        </div>
-        <label className="team-checkbox">
-          <input
-            type="checkbox"
-            checked={starred}
-            onChange={(event) => setStarred(event.target.checked)}
-          />
-          星标项目（排在列表前面）
-        </label>
-        {error ? <p className="team-form-error">{error}</p> : null}
-      </div>
-    </Modal>
+    <FormProvider form={form}>
+      <Modal
+        title={project ? '编辑项目' : '新建项目'}
+        subtitle="项目是成员、角色、加班与绩效的独立容器"
+        onClose={() => (busy ? undefined : onClose())}
+        footer={
+          <>
+            <Button type="text" onClick={onClose} disabled={busy}>
+              取消
+            </Button>
+            <Button type="primary" loading={busy} onClick={() => void submit()}>
+              保存项目
+            </Button>
+          </>
+        }
+      >
+        <Field
+          name="name"
+          title="项目名称"
+          required
+          decorator={[FormItem]}
+          component={[
+            Input,
+            { placeholder: '例如：潮线 2.0 商业化', maxLength: 60, 'aria-label': '项目名称' },
+          ]}
+        />
+        <Field
+          name="description"
+          title="项目说明"
+          decorator={[FormItem]}
+          component={[
+            Input.TextArea,
+            { placeholder: '目标、范围、当前阶段等', maxLength: 300, 'aria-label': '项目说明', autoSize: { minRows: 3, maxRows: 6 } },
+          ]}
+        />
+        <Field
+          name="color"
+          title="项目颜色"
+          decorator={[FormItem]}
+          component={[ProjectColorPicker]}
+        />
+        <Field
+          name="starred"
+          title=" "
+          decorator={[FormItem]}
+          component={[Checkbox, { children: '星标项目（排在列表前面）' }]}
+        />
+      </Modal>
+    </FormProvider>
   );
 }

@@ -1,36 +1,46 @@
-import { useEffect, useMemo, useState } from 'react';
+import { AppSelect } from '@/components/AppSelect';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DatePicker } from '@/components/DatePicker';
 import { Icon } from '@/components/Icon';
 import { EmptyState, Modal } from '@/components/Modal';
 import {
-  diffDays,
-  endOfWeek,
-  formatMonthDay,
-  parseDateKey,
-  startOfWeek,
-  toDateKey,
-} from '@/lib/date';
+  BarChart,
+  CHART_COLORS,
+  DonutChart,
+  LineChart,
+  RadarChart,
+  ScatterChart,
+  type RadarAxis,
+} from '@/components/charts';
+import { formatMonthDay, todayKey, type WeekStart } from '@/lib/date';
 import {
   formatLeaveDays,
   formatMonthCN,
   isWeekend,
+  lastMonthKeys,
   LEAVE_DAYS_DECIMALS,
   LEAVE_DAYS_MAX,
   LEAVE_REASON_MAX,
   LEAVE_TYPE_META,
+  leaveCalendarGrid,
   leaveDaysInMonth,
+  leaveDaysPerMonth,
   leaveDaysTotal,
+  leaveRecordsInRange,
   leaveSpanDays,
   leaveTypeLabel,
   memberPortraits,
+  membersGroupedByRole,
   monthKey,
   OVERTIME_ABSENCE_REASON_MAX,
   overtimeAbsenceCountInMonth,
+  overtimeByMonth,
   overtimeHoursInMonth,
+  overtimeHoursPerMonth,
   overtimeStatusLabel,
   PERFORMANCE_CATEGORY_META,
-  performanceByMember,
+  performanceByMonth,
   performanceCategoryLabel,
   PROJECT_COLORS,
   projectLeave,
@@ -42,12 +52,18 @@ import {
   projectTenureStats,
   projectTenures,
   roleColor,
+  roleDistribution,
   roleName,
+  shiftLeaveAnchor,
   tenureDays,
   tenureOverlapsRange,
+  tenureSummariesGroupedByRole,
   tenureSummaryForProject,
   validateLeaveInput,
   validateOvertimeAbsenceReason,
+  type LeaveCalendarDimension,
+  type LeaveCalendarGrid,
+  type LeaveHeatCell,
 } from '@/lib/team';
 import type {
   LeaveRecord,
@@ -119,15 +135,22 @@ export function ProjectDetailPage() {
   const deleteMeta = useAppStore((state) => state.deleteProjectMeta);
 
   const [tab, setTab] = useState<Tab>('members');
-  const [month, setMonth] = useState(monthKey());
+  const month = monthKey();
   const [memberModal, setMemberModal] = useState<TeamMember | null | 'new'>(null);
   const [memberOpen, setMemberOpen] = useState(false);
   const [overtimeOpen, setOvertimeOpen] = useState(false);
   const [overtimeEditing, setOvertimeEditing] = useState<OvertimeRecord | null>(null);
   const [overtimeAbsence, setOvertimeAbsence] = useState<OvertimeRecord | null>(null);
   const [performanceOpen, setPerformanceOpen] = useState(false);
+  /** 绩效加减分是敏感内容：默认不展示人员明细，点「显示人员信息」后才展开 */
+  const [performanceRevealed, setPerformanceRevealed] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveEditing, setLeaveEditing] = useState<LeaveRecord | null>(null);
+  /** 请假日历维度与锚点：年传 YYYY、月传 YYYY-MM、周传 YYYY-MM-DD */
+  const [leaveDim, setLeaveDim] = useState<LeaveCalendarDimension>('month');
+  const [leaveAnchor, setLeaveAnchor] = useState(() => monthKey());
+  /** 周末加班手风琴：成员卡片内的月份展开状态，默认只展开当前月 */
+  const [overtimeOpenMonths, setOvertimeOpenMonths] = useState<Record<string, boolean>>({});
   const [roleOpen, setRoleOpen] = useState(false);
   const [roleEditing, setRoleEditing] = useState<ProjectRole | null>(null);
   const [metaOpen, setMetaOpen] = useState(false);
@@ -160,58 +183,21 @@ export function ProjectDetailPage() {
   const leave = projectLeave(snapshot.leaveRecords, project.id);
   const weekStartsOn = useSettingsStore((state) => state.weekStartsOn);
 
-  const overtimeGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        startKey: string;
-        endKey: string;
-        records: Array<(typeof overtime)[number]>;
-      }
-    >();
-    for (const record of overtime) {
-      const date = parseDateKey(record.date);
-      if (!date) continue;
-      const start = startOfWeek(date, weekStartsOn);
-      const startKey = toDateKey(start);
-      const endKey = toDateKey(endOfWeek(date, weekStartsOn));
-      const existing = groups.get(startKey);
-      if (existing) existing.records.push(record);
-      else groups.set(startKey, { startKey, endKey, records: [record] });
-    }
-    const thisWeekStart = toDateKey(startOfWeek(new Date(), weekStartsOn));
-    return [...groups.entries()]
-      .map(([key, group]) => {
-        const weekOffset = diffDays(thisWeekStart, key);
-        const relative =
-          weekOffset === 0
-            ? '本周'
-            : weekOffset === 7
-              ? '下周'
-              : weekOffset === -7
-                ? '上周'
-                : '';
-        const records = [...group.records].sort((a, b) => a.date.localeCompare(b.date));
-        const doneHours =
-          Math.round(
-            records
-              .filter((record) => record.status === 'done')
-              .reduce((sum, record) => sum + record.hours, 0) * 10,
-          ) / 10;
-        return {
-          key,
-          startKey: group.startKey,
-          endKey: group.endKey,
-          relative,
-          records,
-          doneCount: records.filter((record) => record.status === 'done').length,
-          absentCount: records.filter((record) => record.status === 'absent').length,
-          plannedCount: records.filter((record) => record.status === 'planned').length,
-          doneHours,
-        };
-      })
-      .sort((a, b) => b.startKey.localeCompare(a.startKey));
-  }, [overtime, weekStartsOn]);
+  // 请假日历：按当前维度与锚点生成 GitHub 式周列网格
+  const leaveGrid = useMemo(
+    () => leaveCalendarGrid(leave, leaveDim, leaveAnchor, weekStartsOn),
+    [leave, leaveDim, leaveAnchor, weekStartsOn],
+  );
+  const leaveGridRecords = useMemo(
+    () => leaveRecordsInRange(leave, leaveGrid.fromKey, leaveGrid.toKey),
+    [leave, leaveGrid.fromKey, leaveGrid.toKey],
+  );
+
+  // 周末加班：按月折叠（不分人），月内按日期升序
+  const overtimeMonthGroups = useMemo(() => overtimeByMonth(overtime), [overtime]);
+
+  // 绩效按月分组（人员明细受 performanceRevealed 遮罩控制）
+  const performanceMonthGroups = useMemo(() => performanceByMonth(performance), [performance]);
   const meta = projectMeta(snapshot.projectMetaFields, project.id);
   const active = members.filter((member) => member.status === 'active');
   const released = members.filter((member) => member.status === 'released');
@@ -227,8 +213,10 @@ export function ProjectDetailPage() {
     if (tenureMemberFilter && tenure.memberId !== tenureMemberFilter) return false;
     return tenureOverlapsRange(tenure, tenureFrom, tenureTo);
   });
+  // 成员与投入汇总按角色分组（成员 tab 保留空角色，投入 tab 只看有人的角色）
+  const memberRoleGroups = membersGroupedByRole(members, roles, true);
+  const tenureRoleGroups = tenureSummariesGroupedByRole(tenureSummaries, roles);
   const monthPerformance = performance.filter((record) => record.date.startsWith(month));
-  const performanceRows = performanceByMember(performance, month);
   const overtimeTotal = overtimeHoursInMonth(overtime, month);
   const overtimeAbsenceTotal = overtimeAbsenceCountInMonth(overtime, month);
   const performanceNet = monthPerformance.reduce((sum, record) => sum + record.points, 0);
@@ -240,31 +228,23 @@ export function ProjectDetailPage() {
       tenures: snapshot.memberTenures,
       overtime: snapshot.overtimeRecords,
       leave: snapshot.leaveRecords,
-      performance: snapshot.performanceRecords,
       roles: snapshot.projectRoles,
     },
     project.id,
   );
-  const leaveGroups = useMemo(() => {
-    const groups = new Map<string, { key: string; records: LeaveRecord[]; days: number }>();
-    for (const record of leave) {
-      const key = record.startDate.slice(0, 7) || '未知月份';
-      const existing = groups.get(key);
-      if (existing) existing.records.push(record);
-      else groups.set(key, { key, records: [record], days: 0 });
-    }
-    return [...groups.values()]
-      .map((group) => ({
-        ...group,
-        records: [...group.records].sort((a, b) => b.startDate.localeCompare(a.startDate)),
-        days: leaveDaysTotal(group.records),
-      }))
-      .sort((a, b) => b.key.localeCompare(a.key));
-  }, [leave]);
   const roleCounts = roles.map((role) => ({
     ...role,
     count: active.filter((member) => member.roleId === role.id).length,
   }));
+  // 统计图表聚合（近 12 个月趋势 + 成员散点 / 雷达）
+  const overtimePerMonth = overtimeHoursPerMonth(overtime);
+  const leavePerMonth = leaveDaysPerMonth(leave);
+  const trendMonths = lastMonthKeys(month, 12);
+  const roleDonutItems = roleDistribution(active, roles);
+  const maxTenure = Math.max(...portraits.map((p) => p.tenureDays), 1);
+  const maxOvertime = Math.max(...portraits.map((p) => p.overtimeHours), 1);
+  const maxLeave = Math.max(...portraits.map((p) => p.leaveDays), 1);
+  const maxOvertimeDone = Math.max(...portraits.map((p) => p.overtimeDone), 1);
 
   const releaseMember = async (member: TeamMember) => {
     const confirmed = await requestConfirm({
@@ -393,31 +373,38 @@ export function ProjectDetailPage() {
             ))}
           </div>
         </div>
-        <div className="project-hero-stats">
-          <div>
-            <strong>{active.length}</strong>
-            <span>在组</span>
+        {/* 空项目时右侧五格全是 0,和 team 页口径一致:有数据才出现 */}
+        {members.length > 0 ||
+        tenures.length > 0 ||
+        overtime.length > 0 ||
+        performance.length > 0 ||
+        leave.length > 0 ? (
+          <div className="project-hero-stats">
+            <div>
+              <strong>{active.length}</strong>
+              <span>在组</span>
+            </div>
+            <div>
+              <strong>{released.length}</strong>
+              <span>已释放</span>
+            </div>
+            <div>
+              <strong>{overtimeTotal}h</strong>
+              <span>
+                本月加班
+                {overtimeAbsenceTotal > 0 ? ` · 未出勤 ${overtimeAbsenceTotal}` : ''}
+              </span>
+            </div>
+            <div>
+              <strong>{performanceNet > 0 ? '+' : ''}{performanceNet}</strong>
+              <span>本月绩效</span>
+            </div>
+            <div>
+              <strong>{formatLeaveDays(leaveMonthDays)}<em>天</em></strong>
+              <span>本月请假</span>
+            </div>
           </div>
-          <div>
-            <strong>{released.length}</strong>
-            <span>已释放</span>
-          </div>
-          <div>
-            <strong>{overtimeTotal}h</strong>
-            <span>
-              本月加班
-              {overtimeAbsenceTotal > 0 ? ` · 未出勤 ${overtimeAbsenceTotal}` : ''}
-            </span>
-          </div>
-          <div>
-            <strong>{performanceNet > 0 ? '+' : ''}{performanceNet}</strong>
-            <span>本月绩效</span>
-          </div>
-          <div>
-            <strong>{formatLeaveDays(leaveMonthDays)}<em>天</em></strong>
-            <span>本月请假</span>
-          </div>
-        </div>
+        ) : null}
       </header>
 
       <div className="team-toolbar">
@@ -507,17 +494,6 @@ export function ProjectDetailPage() {
             <Icon name="plus" size={14} /> 绩效记录
           </button>
         ) : null}
-        {tab === 'overtime' || tab === 'performance' ? (
-          <label className="team-month">
-            统计月份
-            <input
-              type="month"
-              value={month}
-              onChange={(event) => setMonth(event.target.value || monthKey())}
-              aria-label="项目统计月份"
-            />
-          </label>
-        ) : null}
       </div>
 
       {tab === 'members' ? (
@@ -549,75 +525,92 @@ export function ProjectDetailPage() {
               />
             </div>
           ) : (
-            <div className="team-member-list">
-              {members.map((member) => (
-                <article
-                  className={`team-member-row${member.status === 'released' ? ' is-released' : ''}`}
-                  key={member.id}
-                >
-                  <span className="team-avatar">{initials(member.name)}</span>
-                  <div className="team-member-main">
-                    <div className="team-member-title">
-                      <h3>{member.name}</h3>
-                      <span
-                        className="team-role"
-                        style={{
-                          backgroundColor: `${roleColor(roles, member.roleId)}18`,
-                          color: roleColor(roles, member.roleId),
-                        }}
-                      >
-                        {roleName(roles, member.roleId)}
-                      </span>
-                      <span className={`team-status status-${member.status}`}>
-                        {member.status === 'active' ? '在组' : '已释放'}
-                      </span>
-                    </div>
-                    <div className="team-member-meta">
-                      <span>入组 {formatDate(member.joinedAt)}</span>
-                      {member.releasedAt ? <span>释放 {formatDate(member.releasedAt)}</span> : null}
-                      {member.note ? <span className="team-member-note">{member.note}</span> : null}
-                    </div>
-                  </div>
-                  <div className="team-member-actions">
-                    {member.status === 'active' ? (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void releaseMember(member)}>
-                        释放
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() =>
-                          void updateMember(member.id, {
-                            status: 'active',
-                            releasedAt: null,
-                          }).catch(() => undefined)
-                        }
-                      >
-                        回归
-                      </button>
+            <div className="role-group-list">
+              {memberRoleGroups.map((group) => (
+                <section className="role-group" key={group.role?.id ?? 'unassigned'}>
+                  <header className="role-group-head">
+                    <span
+                      className="role-group-dot"
+                      style={{ backgroundColor: group.role?.color ?? '#64748b' }}
+                    />
+                    <h3 className="role-group-title">{group.role?.name ?? '未分配角色'}</h3>
+                    <span className="role-group-count">{group.members.length} 人</span>
+                    {group.role ? null : (
+                      <span className="role-group-hint">角色可能已被删除，可编辑成员重新分配</span>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      aria-label={`编辑 ${member.name}`}
-                      onClick={() => {
-                        setMemberModal(member);
-                        setMemberOpen(true);
-                      }}
-                    >
-                      <Icon name="pencil" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      aria-label={`删除 ${member.name}`}
-                      onClick={() => void removeMember(member)}
-                    >
-                      <Icon name="trash" size={13} />
-                    </button>
+                  </header>
+                  <div className="team-member-list">
+                    {group.members.map((member) => (
+                      <article
+                        className={`team-member-row${member.status === 'released' ? ' is-released' : ''}`}
+                        key={member.id}
+                      >
+                        <span className="team-avatar">{initials(member.name)}</span>
+                        <div className="team-member-main">
+                          <div className="team-member-title">
+                            <h3>{member.name}</h3>
+                            <span
+                              className="team-role"
+                              style={{
+                                backgroundColor: `${roleColor(roles, member.roleId)}18`,
+                                color: roleColor(roles, member.roleId),
+                              }}
+                            >
+                              {roleName(roles, member.roleId)}
+                            </span>
+                            <span className={`team-status status-${member.status}`}>
+                              {member.status === 'active' ? '在组' : '已释放'}
+                            </span>
+                          </div>
+                          <div className="team-member-meta">
+                            <span>入组 {formatDate(member.joinedAt)}</span>
+                            {member.releasedAt ? <span>释放 {formatDate(member.releasedAt)}</span> : null}
+                            {member.note ? <span className="team-member-note">{member.note}</span> : null}
+                          </div>
+                        </div>
+                        <div className="team-member-actions">
+                          {member.status === 'active' ? (
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void releaseMember(member)}>
+                              释放
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() =>
+                                void updateMember(member.id, {
+                                  status: 'active',
+                                  releasedAt: null,
+                                }).catch(() => undefined)
+                              }
+                            >
+                              回归
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-icon"
+                            aria-label={`编辑 ${member.name}`}
+                            onClick={() => {
+                              setMemberModal(member);
+                              setMemberOpen(true);
+                            }}
+                          >
+                            <Icon name="pencil" size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon"
+                            aria-label={`删除 ${member.name}`}
+                            onClick={() => void removeMember(member)}
+                          >
+                            <Icon name="trash" size={13} />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
                   </div>
-                </article>
+                </section>
               ))}
             </div>
           )}
@@ -652,7 +645,7 @@ export function ProjectDetailPage() {
           <div className="tenure-filterbar">
             <label>
               成员
-              <select
+              <AppSelect
                 className="select"
                 value={tenureMemberFilter}
                 onChange={(event) => setTenureMemberFilter(event.target.value)}
@@ -664,7 +657,7 @@ export function ProjectDetailPage() {
                     {member.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
             <label>
               从
@@ -727,78 +720,107 @@ export function ProjectDetailPage() {
             <>
               <div className="tenure-member-summary">
                 <div className="tenure-member-summary-head">
-                  <span>成员投入汇总</span>
+                  <span>成员投入汇总（按角色分组）</span>
                   <span>在册 {members.length} 人</span>
                 </div>
-                {tenureSummaries.map((summary) => (
-                  <div className="tenure-member-row" key={summary.member.id}>
-                    <span className="team-avatar">{initials(summary.member.name)}</span>
-                    <div className="tenure-member-main">
-                      <strong>{summary.member.name}</strong>
-                      <span>
-                        {roleName(roles, summary.member.roleId)} ·{' '}
-                        {summary.active ? '在组' : '已释放'} · {summary.segments.length} 段
-                      </span>
-                    </div>
-                    <span className="tenure-member-first">
-                      {summary.firstStartedAt ? formatDate(summary.firstStartedAt) : '—'} 起
-                    </span>
-                    <span className="tenure-member-total">{summary.totalDays} 天</span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setTenureMemberFilter(summary.member.id)}
-                    >
-                      查看
-                    </button>
-                  </div>
+                {tenureRoleGroups.map((group) => (
+                  <section className="role-group" key={group.role?.id ?? 'unassigned'}>
+                    <header className="role-group-head">
+                      <span
+                        className="role-group-dot"
+                        style={{ backgroundColor: group.role?.color ?? '#64748b' }}
+                      />
+                      <h3 className="role-group-title">{group.role?.name ?? '未分配角色'}</h3>
+                      <span className="role-group-count">{group.summaries.length} 人</span>
+                      <span className="role-group-total">累计 {group.totalDays} 人天</span>
+                    </header>
+                    {group.summaries.map((summary) => (
+                      <div className="tenure-member-row" key={summary.member.id}>
+                        <span className="team-avatar">{initials(summary.member.name)}</span>
+                        <div className="tenure-member-main">
+                          <strong>{summary.member.name}</strong>
+                          <span>
+                            {summary.active ? '在组' : '已释放'} · {summary.segments.length} 段
+                          </span>
+                        </div>
+                        <span className="tenure-member-first">
+                          {summary.firstStartedAt ? formatDate(summary.firstStartedAt) : '—'} 起
+                        </span>
+                        <span className="tenure-member-total">{summary.totalDays} 天</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setTenureMemberFilter(summary.member.id)}
+                        >
+                          查看
+                        </button>
+                      </div>
+                    ))}
+                  </section>
                 ))}
               </div>
 
               <div className="tenure-segments">
                 <div className="tenure-segments-head">
-                  <span>时间段明细</span>
+                  <span>时间段明细（按角色分组）</span>
                   <span>{filteredTenures.length} 条</span>
                 </div>
                 {filteredTenures.length === 0 ? (
                   <p className="tenure-filter-empty">当前筛选条件下没有投入记录。</p>
                 ) : (
-                  filteredTenures.map((tenure) => {
-                    const member = memberById.get(tenure.memberId);
+                  tenureRoleGroups.map((group) => {
+                    const ids = new Set(group.summaries.map((summary) => summary.member.id));
+                    const rows = filteredTenures.filter((tenure) => ids.has(tenure.memberId));
+                    if (rows.length === 0) return null;
                     return (
-                      <div className="tenure-segment-row" key={tenure.id}>
-                        <span className="tenure-segment-member">
-                          {member?.name ?? '未知成员'}
-                        </span>
-                        <span className="tenure-segment-range">
-                          {formatDate(tenure.startedAt)} → {tenure.endedAt ? formatDate(tenure.endedAt) : '至今'}
-                        </span>
-                        <span className={`tenure-segment-days${tenure.endedAt === null ? ' is-active' : ''}`}>
-                          {tenureDays(tenure)} 天
-                        </span>
-                        <span className="tenure-segment-note">
-                          {tenure.note || (tenure.endedAt === null ? '当前投入中' : '')}
-                        </span>
-                        <span className="grow" />
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => {
-                            setTenureEditing(tenure);
-                            setTenureOpen(true);
-                          }}
-                        >
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-icon"
-                          aria-label="删除投入时间段"
-                          onClick={() => void removeTenure(tenure)}
-                        >
-                          <Icon name="trash" size={13} />
-                        </button>
-                      </div>
+                      <section className="role-group" key={group.role?.id ?? 'unassigned'}>
+                        <header className="role-group-head">
+                          <span
+                            className="role-group-dot"
+                            style={{ backgroundColor: group.role?.color ?? '#64748b' }}
+                          />
+                          <h3 className="role-group-title">{group.role?.name ?? '未分配角色'}</h3>
+                          <span className="role-group-count">{rows.length} 条</span>
+                        </header>
+                        {rows.map((tenure) => {
+                          const member = memberById.get(tenure.memberId);
+                          return (
+                            <div className="tenure-segment-row" key={tenure.id}>
+                              <span className="tenure-segment-member">
+                                {member?.name ?? '未知成员'}
+                              </span>
+                              <span className="tenure-segment-range">
+                                {formatDate(tenure.startedAt)} → {tenure.endedAt ? formatDate(tenure.endedAt) : '至今'}
+                              </span>
+                              <span className={`tenure-segment-days${tenure.endedAt === null ? ' is-active' : ''}`}>
+                                {tenureDays(tenure)} 天
+                              </span>
+                              <span className="tenure-segment-note">
+                                {tenure.note || (tenure.endedAt === null ? '当前投入中' : '')}
+                              </span>
+                              <span className="grow" />
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => {
+                                  setTenureEditing(tenure);
+                                  setTenureOpen(true);
+                                }}
+                              >
+                                编辑
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-icon"
+                                aria-label="删除投入时间段"
+                                onClick={() => void removeTenure(tenure)}
+                              >
+                                <Icon name="trash" size={13} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </section>
                     );
                   })
                 )}
@@ -816,6 +838,20 @@ export function ProjectDetailPage() {
                 icon={<Icon name="calendar" size={22} />}
                 title="还没有本项目的请假记录"
                 description="登记成员的请假区间、天数与事由即可。这里只做留档，不需要审批 —— 同事请假时已经同意过。"
+                action={
+                  members.length > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setLeaveEditing(null);
+                        setLeaveOpen(true);
+                      }}
+                    >
+                      登记第一条请假
+                    </button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (
@@ -834,81 +870,160 @@ export function ProjectDetailPage() {
                   <span>本月请假</span>
                 </div>
               </div>
-              <div className="leave-months">
-                {leaveGroups.map((group) => (
-                  <section className="leave-month" key={group.key}>
-                    <div className="leave-month-head">
-                      <span className="leave-month-title">
-                        {group.key === '未知月份' ? group.key : formatMonthCN(group.key)}
-                      </span>
-                      <span className="leave-month-total">
-                        <span className="leave-month-stat">{group.records.length} 条</span>
-                        <span className="leave-month-stat is-approved">
-                          {formatLeaveDays(group.days)} 天
-                        </span>
-                      </span>
-                    </div>
-                    <div className="team-records">
-                      {group.records.map((record) => {
-                        const member = memberById.get(record.memberId);
-                        return (
-                          <article className="team-record team-leave-record" key={record.id}>
-                            <div className="team-record-date">
-                              <strong>{record.startDate.slice(5).replace('-', '/')}</strong>
-                              <span>{formatLeaveDays(record.days)} 天</span>
-                            </div>
-                            <div className="team-record-main">
-                              <div className="team-record-title">
-                                {member?.name ?? '未知成员'}
-                                <span className="team-leave-type">
-                                  {leaveTypeLabel(record.leaveType)}
-                                </span>
-                              </div>
-                              <div className="team-record-meta">
-                                <span>
-                                  {record.startDate} → {record.endDate}
-                                </span>
-                                <span>{record.reason}</span>
-                                {record.note ? <span>{record.note}</span> : null}
-                              </div>
-                            </div>
-                            <div className="team-record-actions">
-                              <button
-                                type="button"
-                                className="btn btn-icon"
-                                aria-label="编辑请假记录"
-                                onClick={() => {
-                                  setLeaveEditing(record);
-                                  setLeaveOpen(true);
-                                }}
-                              >
-                                <Icon name="pencil" size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-icon"
-                                aria-label="删除请假记录"
-                                onClick={() => {
-                                  void requestConfirm({
-                                    title: '删除这条请假记录',
-                                    description: '这条记录会从项目统计与成员画像中移除。',
-                                    confirmLabel: '删除记录',
-                                    tone: 'danger',
-                                  }).then((confirmed) => {
-                                    if (!confirmed) return;
-                                    void deleteLeave(record.id).catch(() => undefined);
-                                  });
-                                }}
-                              >
-                                <Icon name="trash" size={13} />
-                              </button>
-                            </div>
-                          </article>
+
+              <div className="leave-cal-toolbar">
+                <div className="leave-cal-dims" role="tablist" aria-label="请假日历维度">
+                  {(
+                    [
+                      { key: 'year', label: '年' },
+                      { key: 'month', label: '月' },
+                      { key: 'week', label: '周' },
+                    ] as Array<{ key: LeaveCalendarDimension; label: string }>
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`leave-cal-dim${leaveDim === item.key ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setLeaveDim(item.key);
+                        // 切换维度时锚点归位到今天所在周期
+                        setLeaveAnchor(
+                          item.key === 'year'
+                            ? `${new Date().getFullYear()}`
+                            : item.key === 'month'
+                              ? monthKey()
+                              : todayLocalDate(),
                         );
-                      })}
-                    </div>
-                  </section>
-                ))}
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="leave-cal-nav">
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    aria-label="上一周期"
+                    onClick={() =>
+                      setLeaveAnchor((current) => shiftLeaveAnchor(leaveDim, current, -1))
+                    }
+                  >
+                    <Icon name="chevron-left" size={14} />
+                  </button>
+                  <span className="leave-cal-title">
+                    {leaveDim === 'year'
+                      ? `${leaveAnchor.slice(0, 4)} 年`
+                      : leaveDim === 'month'
+                        ? formatMonthCN(leaveAnchor)
+                        : `${formatMonthDay(leaveGrid.fromKey)} – ${formatMonthDay(leaveGrid.toKey)}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    aria-label="下一周期"
+                    onClick={() =>
+                      setLeaveAnchor((current) => shiftLeaveAnchor(leaveDim, current, 1))
+                    }
+                  >
+                    <Icon name="chevron-right" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setLeaveAnchor(
+                        leaveDim === 'year'
+                          ? `${new Date().getFullYear()}`
+                          : leaveDim === 'month'
+                            ? monthKey()
+                            : todayLocalDate(),
+                      )
+                    }
+                  >
+                    今天
+                  </button>
+                </div>
+              </div>
+
+              <LeaveCalendarHeatmap
+                grid={leaveGrid}
+                dimension={leaveDim}
+                weekStartsOn={weekStartsOn}
+                today={todayLocalDate()}
+                memberName={(memberId) => memberById.get(memberId)?.name ?? '未知成员'}
+              />
+
+              <div className="leave-cal-detail">
+                <div className="leave-cal-detail-head">
+                  <span>范围内请假明细（{leaveGridRecords.length} 条）</span>
+                  <span>
+                    {formatMonthDay(leaveGrid.fromKey)} – {formatMonthDay(leaveGrid.toKey)}
+                  </span>
+                </div>
+                {leaveGridRecords.length === 0 ? (
+                  <p className="tenure-filter-empty">当前周期内没有请假记录。</p>
+                ) : (
+                  <div className="team-records">
+                    {leaveGridRecords.map((record) => {
+                      const member = memberById.get(record.memberId);
+                      return (
+                        <article className="team-record team-leave-record" key={record.id}>
+                          <div className="team-record-date">
+                            <strong>{record.startDate.slice(5).replace('-', '/')}</strong>
+                            <span>{formatLeaveDays(record.days)} 天</span>
+                          </div>
+                          <div className="team-record-main">
+                            <div className="team-record-title">
+                              {member?.name ?? '未知成员'}
+                              <span className="team-leave-type">
+                                {leaveTypeLabel(record.leaveType)}
+                              </span>
+                            </div>
+                            <div className="team-record-meta">
+                              <span>
+                                {record.startDate} → {record.endDate}
+                              </span>
+                              <span>{record.reason}</span>
+                              {record.note ? <span>{record.note}</span> : null}
+                            </div>
+                          </div>
+                          <div className="team-record-actions">
+                            <button
+                              type="button"
+                              className="btn btn-icon"
+                              aria-label="编辑请假记录"
+                              onClick={() => {
+                                setLeaveEditing(record);
+                                setLeaveOpen(true);
+                              }}
+                            >
+                              <Icon name="pencil" size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-icon"
+                              aria-label="删除请假记录"
+                              onClick={() => {
+                                void requestConfirm({
+                                  title: '删除这条请假记录',
+                                  description: '这条记录会从项目统计与成员画像中移除。',
+                                  confirmLabel: '删除记录',
+                                  tone: 'danger',
+                                }).then((confirmed) => {
+                                  if (!confirmed) return;
+                                  void deleteLeave(record.id).catch(() => undefined);
+                                });
+                              }}
+                            >
+                              <Icon name="trash" size={13} />
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -923,151 +1038,191 @@ export function ProjectDetailPage() {
                 icon={<Icon name="calendar" size={22} />}
                 title="还没有本项目的加班记录"
                 description="先排班，再按实际出勤标记「已出勤」或「未出勤」；未出勤需要填写原因，未出勤的小时数不计入加班合计。"
+                action={
+                  members.length > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setOvertimeEditing(null);
+                        setOvertimeOpen(true);
+                      }}
+                    >
+                      添加第一条加班记录
+                    </button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (
-            <div className="overtime-weeks">
-              {overtimeGroups.map((group) => (
-                <section className="overtime-week" key={group.key}>
-                  <div className="overtime-week-head">
-                    <div className="overtime-week-title">
-                      <span className="overtime-week-range">
-                        {formatMonthDay(group.startKey)} – {formatMonthDay(group.endKey)}
+            <div className="overtime-months overtime-months-flat">
+              <p className="overtime-cards-hint">
+                按月份折叠；当前月默认展开，点击月份标题可展开 / 收起历史月份。
+              </p>
+              {overtimeMonthGroups.map((monthGroup) => {
+                const openKey = monthGroup.month;
+                const isOpen = overtimeOpenMonths[openKey] ?? monthGroup.month === month;
+                return (
+                  <section
+                    className={`overtime-month${isOpen ? ' is-open' : ''}`}
+                    key={monthGroup.month}
+                  >
+                    <button
+                      type="button"
+                      className="overtime-month-toggle"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setOvertimeOpenMonths((current) => ({
+                          ...current,
+                          [openKey]: !isOpen,
+                        }))
+                      }
+                    >
+                      <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} />
+                      <span className="overtime-month-name">
+                        {monthGroup.month === month
+                          ? `${formatMonthCN(monthGroup.month)}（本月）`
+                          : formatMonthCN(monthGroup.month)}
                       </span>
-                      {group.relative ? (
-                        <span className={`overtime-week-badge${group.relative === '本周' ? ' is-current' : ''}`}>
-                          {group.relative}
+                      <span className="overtime-month-stats">
+                        <span className="overtime-month-stat is-done">
+                          已出勤 {monthGroup.doneCount} 条 · {monthGroup.doneHours}h
                         </span>
-                      ) : null}
-                    </div>
-                    <span className="overtime-week-total">
-                      <span className="overtime-week-stat is-done">
-                        已出勤 {group.doneCount} 条 · {group.doneHours}h
+                        {monthGroup.absentCount > 0 ? (
+                          <span className="overtime-month-stat is-absent">
+                            未出勤 {monthGroup.absentCount} 条
+                          </span>
+                        ) : null}
+                        {monthGroup.plannedCount > 0 ? (
+                          <span className="overtime-month-stat">
+                            排班 {monthGroup.plannedCount} 条
+                          </span>
+                        ) : null}
                       </span>
-                      {group.absentCount > 0 ? (
-                        <span className="overtime-week-stat is-absent">
-                          未出勤 {group.absentCount} 条
-                        </span>
-                      ) : null}
-                      {group.plannedCount > 0 ? (
-                        <span className="overtime-week-stat">
-                          排班 {group.plannedCount} 条
-                        </span>
-                      ) : null}
-                    </span>
-                  </div>
-                  <div className="team-records">
-                    {group.records.map((record) => {
-                      const member = memberById.get(record.memberId);
-                      return (
-                        <article
-                          className={`team-record${record.status === 'done' ? ' is-done' : ''}${
-                            record.status === 'absent' ? ' is-absent' : ''
-                          }`}
-                          key={record.id}
-                        >
-                          <div className="team-record-date">
-                            <strong>{record.date.slice(5).replace('-', '/')}</strong>
-                            <span className={isWeekend(record.date) ? 'is-weekend' : ''}>
-                              {isWeekend(record.date) ? '周末' : '工作日'}
-                            </span>
-                          </div>
-                          <div className="team-record-main">
-                            <div className="team-record-title">
-                              {member?.name ?? '未知成员'}
-                              <span className={`team-ot-status status-${record.status}`}>
-                                {overtimeStatusLabel(record.status)}
-                              </span>
-                              {record.status === 'absent' ? (
-                                <span className="team-ot-flag">工时未计入</span>
-                              ) : null}
-                            </div>
-                            <div className="team-record-meta">
-                              <span>
-                                {record.status === 'done'
-                                  ? `${record.hours} 小时`
-                                  : `排班 ${record.hours} 小时`}
-                              </span>
-                              {record.note ? <span>{record.note}</span> : null}
-                            </div>
-                            {record.status === 'absent' ? (
-                              <div className="team-record-reason">
-                                <span className="team-record-reason-label">未出勤原因</span>
-                                <span className="team-record-reason-text">
-                                  {record.absenceReason || '未填写原因'}
+                    </button>
+                    {isOpen ? (
+                      <div className="team-records">
+                        {monthGroup.records.map((record) => {
+                          const member = memberById.get(record.memberId);
+                          return (
+                            <article
+                              className={`team-record${record.status === 'done' ? ' is-done' : ''}${
+                                record.status === 'absent' ? ' is-absent' : ''
+                              }`}
+                              key={record.id}
+                            >
+                              <div className="team-record-date">
+                                <strong>{record.date.slice(5).replace('-', '/')}</strong>
+                                <span className={isWeekend(record.date) ? 'is-weekend' : ''}>
+                                  {isWeekend(record.date) ? '周末' : '工作日'}
                                 </span>
                               </div>
-                            ) : null}
-                          </div>
-                          <div className="team-record-actions">
-                            {record.status === 'done' ? (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() =>
-                                  void updateOvertime(record.id, {
-                                    status: 'planned',
-                                  }).catch(() => undefined)
-                                }
-                              >
-                                改回排班
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() =>
-                                  void updateOvertime(record.id, {
-                                    status: 'done',
-                                  }).catch(() => undefined)
-                                }
-                              >
-                                标记已出勤
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => setOvertimeAbsence(record)}
-                            >
-                              {record.status === 'absent' ? '修改原因' : '标记未出勤'}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-icon"
-                              aria-label="编辑加班记录"
-                              onClick={() => {
-                                setOvertimeEditing(record);
-                                setOvertimeOpen(true);
-                              }}
-                            >
-                              <Icon name="pencil" size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-icon"
-                              aria-label="删除加班记录"
-                              onClick={() => {
-                                void requestConfirm({
-                                  title: '删除这条加班记录',
-                                  description: '这条记录会从项目统计中移除。',
-                                  confirmLabel: '删除记录',
-                                  tone: 'danger',
-                                }).then((confirmed) => {
-                                  if (!confirmed) return;
-                                  void deleteOvertime(record.id).catch(() => undefined);
-                                });
-                              }}
-                            >
-                              <Icon name="trash" size={13} />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+                              <div className="team-record-main">
+                                <div className="team-record-title">
+                                  <span
+                                    className="team-role"
+                                    style={{
+                                      backgroundColor: `${roleColor(roles, member?.roleId ?? '')}18`,
+                                      color: roleColor(roles, member?.roleId ?? ''),
+                                    }}
+                                  >
+                                    {member?.name ?? '已删除成员'}
+                                  </span>
+                                  <span className={`team-ot-status status-${record.status}`}>
+                                    {overtimeStatusLabel(record.status)}
+                                  </span>
+                                  {record.status === 'absent' ? (
+                                    <span className="team-ot-flag">工时未计入</span>
+                                  ) : null}
+                                </div>
+                                <div className="team-record-meta">
+                                  <span>
+                                    {record.status === 'done'
+                                      ? `${record.hours} 小时`
+                                      : `排班 ${record.hours} 小时`}
+                                  </span>
+                                  {record.note ? <span>{record.note}</span> : null}
+                                </div>
+                                {record.status === 'absent' ? (
+                                  <div className="team-record-reason">
+                                    <span className="team-record-reason-label">未出勤原因</span>
+                                    <span className="team-record-reason-text">
+                                      {record.absenceReason || '未填写原因'}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                              <div className="team-record-actions">
+                                {record.status === 'done' ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() =>
+                                      void updateOvertime(record.id, {
+                                        status: 'planned',
+                                      }).catch(() => undefined)
+                                    }
+                                  >
+                                    改回排班
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() =>
+                                      void updateOvertime(record.id, {
+                                        status: 'done',
+                                      }).catch(() => undefined)
+                                    }
+                                  >
+                                    标记已出勤
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => setOvertimeAbsence(record)}
+                                >
+                                  {record.status === 'absent' ? '修改原因' : '标记未出勤'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-icon"
+                                  aria-label="编辑加班记录"
+                                  onClick={() => {
+                                    setOvertimeEditing(record);
+                                    setOvertimeOpen(true);
+                                  }}
+                                >
+                                  <Icon name="pencil" size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-icon"
+                                  aria-label="删除加班记录"
+                                  onClick={() => {
+                                    void requestConfirm({
+                                      title: '删除这条加班记录',
+                                      description: '这条记录会从项目统计中移除。',
+                                      confirmLabel: '删除记录',
+                                      tone: 'danger',
+                                    }).then((confirmed) => {
+                                      if (!confirmed) return;
+                                      void deleteOvertime(record.id).catch(() => undefined);
+                                    });
+                                  }}
+                                >
+                                  <Icon name="trash" size={13} />
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
             </div>
           )}
         </section>
@@ -1080,72 +1235,112 @@ export function ProjectDetailPage() {
               <EmptyState
                 icon={<Icon name="target" size={22} />}
                 title="本项目还没有绩效记录"
-                description="加分填正数、减分填负数；绩效按项目独立汇总排名。"
+                description="加分填正数、减分填负数；记录按月归档，人员明细默认隐藏。"
               />
             </div>
           ) : (
             <>
-              <div className="team-ranking">
-                {performanceRows.map((row, index) => (
-                  <div className="team-rank" key={row.memberId}>
-                    <span className="team-rank-index">{index + 1}</span>
-                    <span className="team-rank-name">
-                      {memberById.get(row.memberId)?.name ?? '未知成员'}
-                    </span>
-                    <span className="team-rank-detail">
-                      <em className="is-plus">+{row.plus}</em>
-                      <em className="is-minus">-{row.minus}</em>
-                      <strong className={row.total < 0 ? 'is-negative' : ''}>
-                        {row.total > 0 ? '+' : ''}
-                        {row.total}
-                      </strong>
-                    </span>
+              <div className="performance-guard">
+                <div className="performance-guard-main">
+                  <Icon name="eye" size={18} />
+                  <div>
+                    <h3>绩效加减分属于敏感信息</h3>
+                    <p>
+                      当前仅展示各月的记录数量概况，不显示任何人员姓名、事由与个人得分。
+                      需要核对时点击右侧按钮临时显示，切换页面后自动恢复隐藏。
+                    </p>
                   </div>
-                ))}
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${performanceRevealed ? 'btn-ghost' : 'btn-primary'}`}
+                  onClick={() => setPerformanceRevealed((current) => !current)}
+                >
+                  <Icon name="eye" size={14} />
+                  {performanceRevealed ? '隐藏人员信息' : '显示人员信息'}
+                </button>
               </div>
-              <div className="team-records">
-                {performance.map((record) => {
-                  const member = memberById.get(record.memberId);
-                  return (
-                    <article className="team-record team-performance-record" key={record.id}>
-                      <div className={`team-points${record.points > 0 ? ' is-plus' : ' is-minus'}`}>
-                        {record.points > 0 ? '+' : ''}
-                        {record.points}
+
+              <div className="performance-months">
+                {performanceMonthGroups.map((group) => (
+                  <section className="performance-month" key={group.month}>
+                    <header className="performance-month-head">
+                      <span className="performance-month-title">
+                        {formatMonthCN(group.month)}
+                      </span>
+                      <span className="performance-month-stats">
+                        <span className="performance-month-stat">{group.count} 条</span>
+                        {performanceRevealed ? (
+                          <>
+                            <span className="performance-month-stat is-plus">+{group.plus}</span>
+                            {group.minus > 0 ? (
+                              <span className="performance-month-stat is-minus">
+                                -{group.minus}
+                              </span>
+                            ) : null}
+                            <span
+                              className={`performance-month-stat is-net${group.net < 0 ? ' is-negative' : ''}`}
+                            >
+                              净 {group.net > 0 ? '+' : ''}
+                              {group.net}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                    </header>
+                    {performanceRevealed ? (
+                      <div className="team-records">
+                        {group.records.map((record) => {
+                          const member = memberById.get(record.memberId);
+                          return (
+                            <article
+                              className="team-record team-performance-record"
+                              key={record.id}
+                            >
+                              <div
+                                className={`team-points${record.points > 0 ? ' is-plus' : ' is-minus'}`}
+                              >
+                                {record.points > 0 ? '+' : ''}
+                                {record.points}
+                              </div>
+                              <div className="team-record-main">
+                                <div className="team-record-title">
+                                  {member?.name ?? '未知成员'}
+                                  <span className="team-performance-category">
+                                    {performanceCategoryLabel(record.category)}
+                                  </span>
+                                </div>
+                                <div className="team-record-meta">
+                                  <span>{formatDate(record.date)}</span>
+                                  <span>{record.reason}</span>
+                                  {record.note ? <span>{record.note}</span> : null}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-icon"
+                                aria-label="删除绩效记录"
+                                onClick={() => {
+                                  void requestConfirm({
+                                    title: '删除这条绩效记录',
+                                    description: '这条记录会从项目统计中移除。',
+                                    confirmLabel: '删除记录',
+                                    tone: 'danger',
+                                  }).then((confirmed) => {
+                                    if (!confirmed) return;
+                                    void deletePerformance(record.id).catch(() => undefined);
+                                  });
+                                }}
+                              >
+                                <Icon name="trash" size={13} />
+                              </button>
+                            </article>
+                          );
+                        })}
                       </div>
-                      <div className="team-record-main">
-                        <div className="team-record-title">
-                          {member?.name ?? '未知成员'}
-                          <span className="team-performance-category">
-                            {performanceCategoryLabel(record.category)}
-                          </span>
-                        </div>
-                        <div className="team-record-meta">
-                          <span>{formatDate(record.date)}</span>
-                          <span>{record.reason}</span>
-                          {record.note ? <span>{record.note}</span> : null}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        aria-label="删除绩效记录"
-                        onClick={() => {
-                          void requestConfirm({
-                            title: '删除这条绩效记录',
-                            description: '这条记录会从项目统计中移除。',
-                            confirmLabel: '删除记录',
-                            tone: 'danger',
-                          }).then((confirmed) => {
-                            if (!confirmed) return;
-                            void deletePerformance(record.id).catch(() => undefined);
-                          });
-                        }}
-                      >
-                        <Icon name="trash" size={13} />
-                      </button>
-                    </article>
-                  );
-                })}
+                    ) : null}
+                  </section>
+                ))}
               </div>
             </>
           )}
@@ -1159,13 +1354,15 @@ export function ProjectDetailPage() {
               <EmptyState
                 icon={<Icon name="users" size={22} />}
                 title="本项目还没有成员画像"
-                description="先在「成员」页添加成员；画像会自动汇总投入人天、周末加班、请假与绩效四个维度。"
+                description="先在「成员」页添加成员；画像会自动汇总投入人天、周末加班与请假三个维度。"
               />
             </div>
           ) : (
             <>
               <div className="portrait-legend">
-                <span>画像按投入人天排序，标签由本项目的投入、加班、请假与绩效数据推导</span>
+                <span>
+                  画像按投入人天排序，只体现投入与出勤（加班、请假）情况；绩效属于敏感数据，不参与画像
+                </span>
                 <span className="portrait-legend-keys">
                   <em className="is-positive">正向</em>
                   <em className="is-neutral">中性</em>
@@ -1216,11 +1413,8 @@ export function ProjectDetailPage() {
                           <span>累计请假</span>
                         </div>
                         <div className="portrait-metric">
-                          <strong>
-                            {portrait.performancePoints > 0 ? '+' : ''}
-                            {portrait.performancePoints}
-                          </strong>
-                          <span>绩效净分</span>
+                          <strong>{portrait.leaveCount}<em>条</em></strong>
+                          <span>请假记录</span>
                         </div>
                       </div>
 
@@ -1260,6 +1454,139 @@ export function ProjectDetailPage() {
               </div>
             </>
           )}
+        </section>
+      ) : null}
+
+      {/* 统计图表并入画像 tab:跟在画像卡片后面,有成员才渲染 */}
+      {tab === 'portrait' && portraits.length > 0 ? (
+        <section className="charts-grid">
+          <div className="team-panel chart-panel">
+            <header className="chart-panel-head">
+              <div>
+                <h3>角色分布</h3>
+                <p>在组成员按项目角色的人数构成（环形图）</p>
+              </div>
+            </header>
+            <DonutChart
+              data={roleDonutItems.map((item) => ({
+                label: item.name,
+                value: item.count,
+                color: item.color,
+              }))}
+              centerTitle={`${active.length}`}
+              centerSubtitle="在组成员"
+            />
+          </div>
+
+          <div className="team-panel chart-panel">
+            <header className="chart-panel-head">
+              <div>
+                <h3>成员累计投入</h3>
+                <p>每人历史投入人天合计，按角色着色（柱状图）</p>
+              </div>
+            </header>
+            <BarChart
+              data={tenureSummaries.map((summary) => ({
+                label: summary.member.name,
+                value: summary.totalDays,
+                color: roleColor(roles, summary.member.roleId),
+              }))}
+              unit=" 天"
+            />
+          </div>
+
+          <div className="team-panel chart-panel">
+            <header className="chart-panel-head">
+              <div>
+                <h3>周末加班工时趋势</h3>
+                <p>近 12 个月已出勤加班工时（面积图）</p>
+              </div>
+            </header>
+            <LineChart
+              points={trendMonths.map((key) => ({
+                label: `${Number(key.slice(5))}月`,
+                value: overtimePerMonth.get(key) ?? 0,
+              }))}
+              unit=" 小时"
+              area
+              color={CHART_COLORS[1]}
+            />
+          </div>
+
+          <div className="team-panel chart-panel">
+            <header className="chart-panel-head">
+              <div>
+                <h3>请假天数趋势</h3>
+                <p>近 12 个月请假天数，按请假开始月份归属（折线图）</p>
+              </div>
+            </header>
+            <LineChart
+              points={trendMonths.map((key) => ({
+                label: `${Number(key.slice(5))}月`,
+                value: leavePerMonth.get(key) ?? 0,
+              }))}
+              unit=" 天"
+              color={CHART_COLORS[2]}
+            />
+          </div>
+
+          <div className="team-panel chart-panel">
+            <header className="chart-panel-head">
+              <div>
+                <h3>投入与加班分布</h3>
+                <p>每个成员一个点：累计投入人天 × 累计加班工时（散点图）</p>
+              </div>
+            </header>
+            {portraits.length === 0 ? (
+              <p className="chart-empty">暂无数据</p>
+            ) : (
+              <ScatterChart
+                points={portraits.map((portrait) => ({
+                  x: portrait.tenureDays,
+                  y: portrait.overtimeHours,
+                  label: portrait.member.name,
+                  color: portrait.roleColor,
+                }))}
+                xLabel="投入人天"
+                yLabel="加班工时"
+                unitX=" 天"
+                unitY=" 小时"
+              />
+            )}
+          </div>
+
+          <div className="team-panel chart-panel chart-panel-wide">
+            <header className="chart-panel-head">
+              <div>
+                <h3>成员多维画像</h3>
+                <p>
+                  每人一张雷达图：投入 / 加班 / 出勤率 / 请假 / 出勤次数，
+                  按项目内最大值归一化，便于成员之间横向比较
+                </p>
+              </div>
+            </header>
+            {portraits.length === 0 ? (
+              <p className="chart-empty">暂无数据</p>
+            ) : (
+              <div className="radar-grid">
+                {portraits.map((portrait) => {
+                  const axes: RadarAxis[] = [
+                    { label: '投入', value: portrait.tenureDays / maxTenure },
+                    { label: '加班', value: portrait.overtimeHours / maxOvertime },
+                    { label: '出勤率', value: portrait.attendanceRate ?? 0 },
+                    { label: '请假', value: portrait.leaveDays / maxLeave },
+                    { label: '出勤次数', value: portrait.overtimeDone / maxOvertimeDone },
+                  ];
+                  return (
+                    <figure className="radar-item" key={portrait.member.id}>
+                      <RadarChart axes={axes} color={portrait.roleColor} />
+                      <figcaption>{portrait.member.name}</figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
       ) : null}
 
@@ -1509,6 +1836,107 @@ export function ProjectDetailPage() {
   );
 }
 
+/**
+ * GitHub 式请假日历热力图：
+ * 行为星期、列为周，格子颜色深浅表示当天在请假的人数；
+ * 年视图一整年 52+ 列，月视图裁剪到当月，周视图单列。
+ */
+function LeaveCalendarHeatmap({
+  grid,
+  dimension,
+  weekStartsOn,
+  today,
+  memberName,
+}: {
+  grid: LeaveCalendarGrid;
+  dimension: LeaveCalendarDimension;
+  weekStartsOn: WeekStart;
+  today: string;
+  memberName: (memberId: string) => string;
+}) {
+  const weekdayLabels =
+    weekStartsOn === 1
+      ? ['一', '二', '三', '四', '五', '六', '日']
+      : ['日', '一', '二', '三', '四', '五', '六'];
+  // 只给部分行显示星期文字，模拟 GitHub 的稀疏行标签
+  const visibleWeekdays = weekStartsOn === 1 ? [0, 2, 4] : [0, 2, 4, 6];
+  const cellTitle = (cell: LeaveHeatCell): string => {
+    const head = `${cell.date.slice(5).replace('-', '/')}：${cell.count} 人在请假`;
+    if (cell.entries.length === 0) return head;
+    const detail = cell.entries
+      .map(
+        (entry) =>
+          `${memberName(entry.memberId)}（${leaveTypeLabel(entry.leaveType)} ${formatLeaveDays(entry.days)} 天）`,
+      )
+      .join('、');
+    return `${head}\n${detail}`;
+  };
+  return (
+    <div className={`leave-cal${dimension === 'year' ? ' is-year' : ''}`}>
+      <div
+        className="leave-cal-months"
+        style={{
+          gridTemplateColumns: `auto repeat(${grid.weeks.length}, 1fr)`,
+        }}
+      >
+        {grid.monthLabels.map((label) => (
+          <span
+            key={`${label.month}-${label.col}`}
+            className="leave-cal-month"
+            style={{ gridColumn: `${label.col + 2} / span 2` }}
+          >
+            {label.label}
+          </span>
+        ))}
+      </div>
+      <div
+        className="leave-cal-body"
+        style={{ gridTemplateColumns: `auto repeat(${grid.weeks.length}, 1fr)` }}
+      >
+        {weekdayLabels.map((label, dayIndex) => (
+          <Fragment key={`${label}-${dayIndex}`}>
+            <span className="leave-cal-weekday">
+              {visibleWeekdays.includes(dayIndex) ? label : ''}
+            </span>
+            {grid.weeks.map((week, weekIndex) => {
+              const cell = week[dayIndex];
+              if (!cell) {
+                return (
+                  <span
+                    className="leave-cal-cell is-out"
+                    key={`${weekIndex}-${dayIndex}`}
+                    aria-hidden="true"
+                  />
+                );
+              }
+              const level = Math.min(cell.count, 4);
+              return (
+                <span
+                  className={`leave-cal-cell is-l${level}${cell.date === today ? ' is-today' : ''}`}
+                  key={`${weekIndex}-${dayIndex}`}
+                  title={cellTitle(cell)}
+                >
+                  {dimension !== 'year' && cell.count > 0 ? cell.count : ''}
+                </span>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <div className="leave-cal-legend">
+        <span>每格 = 当天在请假的人数</span>
+        <span className="leave-cal-legend-scale">
+          少
+          {[0, 1, 2, 3, 4].map((level) => (
+            <span className={`leave-cal-cell is-l${level}`} key={level} />
+          ))}
+          多
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // 成员表单：新增时可选角色；编辑时只能改姓名/角色/入组日期/备注。
 function MemberModal({
   open,
@@ -1541,7 +1969,8 @@ function MemberModal({
     if (!open) return;
     setName(member?.name ?? '');
     setRoleId(member?.roleId ?? roles[0]?.id ?? '');
-    setJoinedAt(member?.joinedAt ?? '');
+    // 新成员默认今天入组:最常见的情况,免得每次都手动挑日期
+    setJoinedAt(member?.joinedAt ?? todayKey());
     setNote(member?.note ?? '');
     setBusy(false);
     setError(null);
@@ -1604,7 +2033,7 @@ function MemberModal({
         <div className="team-form-grid">
           <label className="team-form-field">
             <span>角色</span>
-            <select
+            <AppSelect
               className="select"
               value={roleId}
               onChange={(event) => setRoleId(event.target.value)}
@@ -1615,7 +2044,7 @@ function MemberModal({
                   {role.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="team-form-field">
             <span>入组日期{member ? '（在投入记录中维护）' : ''}</span>
@@ -1744,7 +2173,7 @@ function OvertimeModal({
         <div className="team-form-grid">
           <label className="team-form-field">
             <span>成员</span>
-            <select
+            <AppSelect
               className="select"
               value={memberId}
               onChange={(event) => setMemberId(event.target.value)}
@@ -1756,7 +2185,7 @@ function OvertimeModal({
                   {member.status === 'released' ? '（已释放）' : ''}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="team-form-field">
             <span>日期</span>
@@ -1777,7 +2206,7 @@ function OvertimeModal({
           </label>
           <label className="team-form-field">
             <span>类型</span>
-            <select
+            <AppSelect
               className="select"
               value={status}
               onChange={(event) => setStatus(event.target.value as OvertimeStatus)}
@@ -1786,7 +2215,7 @@ function OvertimeModal({
               <option value="planned">排班（待出勤）</option>
               <option value="done">已出勤</option>
               <option value="absent">未出勤</option>
-            </select>
+            </AppSelect>
           </label>
         </div>
         <p className={`team-weekend-note${date && isWeekend(date) ? ' is-weekend' : ''}`}>
@@ -2002,7 +2431,7 @@ function PerformanceModal({
         <div className="team-form-grid">
           <label className="team-form-field">
             <span>成员</span>
-            <select
+            <AppSelect
               className="select"
               value={memberId}
               onChange={(event) => setMemberId(event.target.value)}
@@ -2014,7 +2443,7 @@ function PerformanceModal({
                   {member.status === 'released' ? '（已释放）' : ''}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="team-form-field">
             <span>日期</span>
@@ -2035,7 +2464,7 @@ function PerformanceModal({
           </label>
           <label className="team-form-field">
             <span>维度</span>
-            <select
+            <AppSelect
               className="select"
               value={category}
               onChange={(event) => setCategory(event.target.value as PerformanceCategory)}
@@ -2046,7 +2475,7 @@ function PerformanceModal({
                   {item.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
         </div>
         <label className="team-form-field">
@@ -2190,7 +2619,7 @@ function LeaveModal({
         <div className="team-form-grid">
           <label className="team-form-field">
             <span>成员</span>
-            <select
+            <AppSelect
               className="select"
               value={memberId}
               onChange={(event) => setMemberId(event.target.value)}
@@ -2202,11 +2631,11 @@ function LeaveModal({
                   {member.status === 'released' ? '（已释放）' : ''}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="team-form-field">
             <span>请假类型</span>
-            <select
+            <AppSelect
               className="select"
               value={leaveType}
               onChange={(event) => setLeaveType(event.target.value as LeaveType)}
@@ -2217,7 +2646,7 @@ function LeaveModal({
                   {item.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
           <label className="team-form-field">
             <span>开始日期</span>
@@ -2370,7 +2799,7 @@ function TenureModal({
       <div className="team-form">
         <label className="team-form-field">
           <span>成员</span>
-          <select
+          <AppSelect
             className="select"
             value={memberId}
             disabled={tenure !== null}
@@ -2382,7 +2811,7 @@ function TenureModal({
                 {member.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </label>
         <div className="team-form-grid">
           <label className="team-form-field">

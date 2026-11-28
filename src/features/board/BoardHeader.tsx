@@ -145,6 +145,10 @@ export function BoardHeader({
         </span>
       </div>
 
+      {board.description ? (
+        <p className="board-header-desc">{board.description}</p>
+      ) : null}
+
       <div className="board-toolbar">
         <div className="board-tabs" role="tablist" aria-label="切换视图">
           {VIEW_TABS.map((tab) => (
@@ -174,13 +178,7 @@ export function BoardHeader({
           </button>
         ) : null}
         <span className="grow" />
-        {board.description ? (
-          <span className="board-desc" title={board.description}>
-            {board.description}
-          </span>
-        ) : (
-          <span className="board-toolbar-hint">拖动卡片可在列表之间移动</span>
-        )}
+        <span className="board-toolbar-hint">拖动卡片可在列表之间移动</span>
       </div>
     </header>
   );

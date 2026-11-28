@@ -24,7 +24,7 @@
 
 .goal-stat > span {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .goal-stat > strong {
@@ -170,7 +170,7 @@
   border-radius: 4px;
   background: var(--primary-soft);
   color: var(--primary-strong);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -194,7 +194,7 @@
   border-radius: 4px;
   background: var(--surface-sunken);
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -217,7 +217,7 @@
   margin: 4px 0 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -229,7 +229,7 @@
   gap: 3px 10px;
   margin-top: 6px;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .goal-row-progress {
@@ -266,7 +266,7 @@
 .goal-progress-source {
   flex: 0 0 auto;
   color: var(--faint);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .goal-row-arrow {
@@ -306,8 +306,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--faint);
-  font-size: 10.5px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .goal-detail-crumb span {
@@ -367,7 +367,7 @@
 
 .goal-detail-period {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .goal-detail-title {
@@ -450,7 +450,7 @@
 
 .goal-ring-center span {
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .goal-progress-info {
@@ -469,7 +469,7 @@
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary-strong);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .goal-source-badge.source-manual {
@@ -482,7 +482,7 @@
   gap: 18px;
   margin-top: 10px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .goal-progress-stats strong {
@@ -496,7 +496,7 @@
 .goal-progress-hint {
   margin: 7px 0 0;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -549,7 +549,7 @@
 .goal-panel-head p {
   margin: 3px 0 0;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .goal-panel-empty {
@@ -617,7 +617,7 @@
   gap: 4px;
   overflow: hidden;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -631,7 +631,7 @@
 .goal-task-due {
   flex: 0 0 auto;
   color: var(--accent);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -654,7 +654,7 @@
 
 .goal-task-remove:hover {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .goal-child button.goal-child,
@@ -710,7 +710,7 @@ button.goal-child {
 
 .goal-child-meta {
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .goal-child-progress {
@@ -738,7 +738,7 @@ button.goal-child {
 .goal-child-progress strong {
   flex: 0 0 30px;
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 10px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -746,7 +746,7 @@ button.goal-child {
 .goal-detail-foot {
   padding: 12px 2px 0;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ---------- 表单 / 关联任务弹窗 ---------- */
@@ -784,7 +784,7 @@ button.goal-child {
 .goal-form-hint {
   margin-left: 6px;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   font-style: normal;
   font-weight: 400;
 }
@@ -894,13 +894,13 @@ button.goal-child {
 
 .goal-link-meta {
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .goal-link-done {
   flex: 0 0 auto;
   color: var(--primary-strong);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .goal-link-count {

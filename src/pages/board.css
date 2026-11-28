@@ -18,6 +18,14 @@
   padding: 8px 2px 12px;
 }
 
+.board-header-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 72ch;
+}
+
 .board-header-main {
   display: flex;
   align-items: center;
@@ -503,8 +511,8 @@
   padding: 2px 6px;
   border-radius: 5px;
   background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 10.5px;
+  color: var(--danger-ink);
+  font-size: 11px;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
@@ -545,7 +553,7 @@
   border-radius: 4px;
   background: var(--primary-soft);
   color: var(--primary-strong);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 16px;
   text-overflow: ellipsis;
@@ -576,7 +584,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 18px;
   color: var(--muted);
   white-space: nowrap;
@@ -584,8 +592,8 @@
 
 /* 什么都还没填时的提示：一条安静的虚线，不用三行「无……」占位 */
 .task-card-hint {
-  color: var(--faint);
-  font-size: 10.5px;
+  color: var(--muted);
+  font-size: 11px;
   line-height: 18px;
   font-style: italic;
 }
@@ -616,12 +624,12 @@
   height: 19px;
   padding: 0 6px;
   gap: 3px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .task-card-due.is-overdue {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
   font-weight: 600;
 }
 
@@ -674,7 +682,7 @@
   padding-top: 6px;
   border-top: 1px dashed var(--line);
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .task-card-completed {
@@ -782,7 +790,7 @@
 
 .add-card-hint {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--faint);
 }
 
@@ -1061,8 +1069,8 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 8.5px;
+  color: var(--danger-ink);
+  font-size: 10px;
   font-weight: 600;
   line-height: 16px;
 }
@@ -1119,7 +1127,7 @@
 
 .list-settings-hint {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -1136,7 +1144,7 @@
   gap: 5px;
   margin-right: 10px;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 

@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
@@ -341,7 +342,7 @@ export function BoardPage() {
             </button>
             <label className="bulk-select">
               <span className="sr-only">移动到列表</span>
-              <select
+              <AppSelect
                 aria-label="移动到列表"
                 value=""
                 disabled={busySelection}
@@ -357,11 +358,11 @@ export function BoardPage() {
                     {list.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
             <label className="bulk-select">
               <span className="sr-only">设置优先级</span>
-              <select
+              <AppSelect
                 aria-label="设置优先级"
                 value=""
                 disabled={busySelection}
@@ -378,7 +379,7 @@ export function BoardPage() {
                   </option>
                 ))}
                 <option value="none">清除优先级</option>
-              </select>
+              </AppSelect>
             </label>
             <button
               type="button"

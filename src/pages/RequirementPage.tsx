@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
@@ -264,7 +265,7 @@ export function RequirementPage() {
             <div className="req-targets">
               <label className="field">
                 <span className="field-label">目标看板</span>
-                <select
+                <AppSelect
                   className="select"
                   value={boardId}
                   onChange={(event) => setBoardId(event.target.value)}
@@ -275,11 +276,11 @@ export function RequirementPage() {
                       {board.title}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
               <label className="field">
                 <span className="field-label">目标列表</span>
-                <select
+                <AppSelect
                   className="select"
                   value={listId}
                   onChange={(event) => setListId(event.target.value)}
@@ -290,7 +291,7 @@ export function RequirementPage() {
                       {list.title}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
             </div>
 
@@ -365,7 +366,8 @@ export function RequirementPage() {
       </div>
 
       <div className="req-actions">
-        <span className="req-summary">{nodeCount > 0 ? summarizePlan(plan) : '等待输入需求文档'}</span>
+        {/* 空态提示由右侧预览面板承担，这里只显示拆解结果摘要 */}
+        {nodeCount > 0 ? <span className="req-summary">{summarizePlan(plan)}</span> : null}
         {error ? <span className="req-error">{error}</span> : null}
         {result ? (
           <span className="req-result">

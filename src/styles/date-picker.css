@@ -113,7 +113,7 @@
   height: 22px;
   place-items: center;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .date-picker-day {
@@ -174,7 +174,7 @@
   border-radius: 6px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   cursor: pointer;
 }
 

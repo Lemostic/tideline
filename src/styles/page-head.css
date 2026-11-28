@@ -5,8 +5,8 @@
    刻度只在真正承载数据时出现——没有读数就没有刻度，不做装饰。 */
 
 .page-head-band {
-  --head-rule-gap: 11px;
-  padding: 14px 2px 0;
+  --head-rule-gap: 9px;
+  padding: 12px 2px 0;
 }
 
 /* 上半：标题在左，读数在右，两者底部对齐到同一条基线 */
@@ -93,7 +93,7 @@
 }
 
 .readout-label {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -143,7 +143,7 @@
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  padding: 13px 0 14px;
+  padding: 11px 0 12px;
 }
 
 @media (max-width: 960px) {

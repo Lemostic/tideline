@@ -1,89 +1,66 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Icon } from './Icon';
+/**
+ * 通用弹窗:antd Modal 的薄封装。
+ *
+ * 保留原有 API(title/subtitle/footer/onClose/width),调用方不改;
+ * Esc 关闭、点击遮罩关闭、焦点管理交给 antd。subtitle 作为标题下的一行说明。
+ */
+import { Empty, Modal as AntdModal } from 'antd';
+import type { ReactNode } from 'react';
 
 interface ModalProps {
-  title: string;
-  subtitle?: string;
+  title: ReactNode;
+  subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
   width?: 'normal' | 'wide';
 }
 
-/** 通用弹窗：Esc 关闭、点击遮罩关闭、打开时聚焦第一个输入控件 */
 export function Modal({ title, subtitle, children, footer, onClose, width = 'normal' }: ModalProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  // onClose 通常是父组件每次渲染新建的函数，放进 ref 避免它变化导致「挂载副作用」重跑，
-  // 否则每次输入触发重渲染都会把焦点抢到弹窗里的第一个按钮（关闭按钮）上。
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onCloseRef.current();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-
-    // 优先聚焦表单控件；没有输入控件的确认类弹窗再退回到主操作按钮
-    const panel = panelRef.current;
-    const field = panel?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
-    );
-    const primary = panel?.querySelector<HTMLElement>('.modal-foot .btn-primary, .modal-foot .btn-danger');
-    const firstButton = panel?.querySelector<HTMLElement>('.modal-foot button, .modal-body button');
-    (field ?? primary ?? firstButton)?.focus();
-
-    return () => document.removeEventListener('keydown', handleKeyDown);
-    // 只在挂载时执行一次：后续重渲染不能抢走用户正在输入的焦点
-  }, []);
-
   return (
-    <div
-      className="overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        className={`modal${width === 'wide' ? ' modal-wide' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        ref={panelRef}
-      >
-        <div className="modal-head">
+    <AntdModal
+      open
+      centered
+      onCancel={onClose}
+      width={width === 'wide' ? 720 : 460}
+      footer={footer}
+      title={
+        subtitle ? (
           <div className="modal-head-text">
             <h2 className="modal-title">{title}</h2>
-            {subtitle ? <p className="modal-sub">{subtitle}</p> : null}
+            <p className="modal-sub">{subtitle}</p>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label="关闭">
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
-        {footer ? <div className="modal-foot">{footer}</div> : null}
-      </div>
-    </div>
+        ) : (
+          title
+        )
+      }
+    >
+      {children}
+    </AntdModal>
   );
 }
 
 interface EmptyStateProps {
   icon?: ReactNode;
   title: string;
-  description?: string;
+  description?: ReactNode;
   action?: ReactNode;
 }
 
+/** 空态:antd Empty 承载,保留原有的图标/标题/说明/动作插槽 */
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="empty">
-      {icon ? <div className="empty-icon">{icon}</div> : null}
-      <div className="empty-title">{title}</div>
-      {description ? <div className="empty-sub">{description}</div> : null}
-      {action ? <div style={{ marginTop: 10 }}>{action}</div> : null}
-    </div>
+    <Empty
+      image={icon ? <span className="empty-icon">{icon}</span> : undefined}
+      style={{ padding: '28px 0' }}
+      description={
+        <>
+          <div className="empty-title">{title}</div>
+          {description ? <div className="empty-sub">{description}</div> : null}
+        </>
+      }
+    >
+      {action}
+    </Empty>
   );
 }

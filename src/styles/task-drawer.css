@@ -240,7 +240,7 @@
 
 .td-icon-btn:hover {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 /* ---------- 添加一行（子任务 / 标签共用） ---------- */
@@ -384,7 +384,7 @@
   align-items: center;
   gap: 5px;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .td-label-suggest-label {
@@ -398,7 +398,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1;
   transition: border-color var(--transition), background var(--transition),
     color var(--transition);
@@ -448,7 +448,7 @@
 .td-md-hint {
   margin: 0;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.8;
 }
 
@@ -458,7 +458,7 @@
   background: var(--surface-sunken);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .td-md-empty {
@@ -633,7 +633,7 @@
 .td-dependency-state {
   flex: 0 0 auto;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .td-dependency-remove {
@@ -652,7 +652,7 @@
 
 .td-dependency-remove:hover {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .td-dependency-empty {
@@ -670,7 +670,7 @@
   padding: 5px 7px;
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 11px;
 }
 
@@ -744,7 +744,7 @@
   align-items: center;
   gap: 3px;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .drawer-goal-chip {
@@ -755,7 +755,7 @@
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary-strong);
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -779,7 +779,7 @@
   border-radius: 5px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -930,7 +930,7 @@
   width: 64px;
   flex: 0 0 64px;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -993,7 +993,7 @@
   height: 20px;
   padding: 0 5px;
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .drawer.drawer-modal .card-accent-swatch {
@@ -1010,7 +1010,7 @@
 .drawer.drawer-modal .priority-btn {
   height: 24px;
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .td-created-meta {
@@ -1019,7 +1019,7 @@
   gap: 4px;
   margin-left: auto;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -1101,7 +1101,7 @@
 .td-weekday-btn.on {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -1141,7 +1141,7 @@
 .td-activity-time {
   flex: none;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -1233,7 +1233,7 @@
 
 .td-readonly em {
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   font-style: normal;
 }
 
@@ -1263,7 +1263,7 @@
   gap: 6px;
   margin-left: auto;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .td-tree-chip {
@@ -1271,6 +1271,6 @@
   border-radius: 4px;
   background: var(--surface-sunken);
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }

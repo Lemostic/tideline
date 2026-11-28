@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
@@ -262,7 +263,7 @@ export function BoardSetDetailPage() {
             </button>
           ))}
         </div>
-        <select
+        <AppSelect
           className="select set-sort"
           value={sort}
           onChange={(event) => setSort(event.target.value as SortKey)}
@@ -271,7 +272,7 @@ export function BoardSetDetailPage() {
           <option value="due-asc">截止日期 · 最近</option>
           <option value="priority">优先级 · 高到低</option>
           <option value="updated-desc">更新时间 · 最新</option>
-        </select>
+        </AppSelect>
       </div>
 
       <div className="set-table-meta">

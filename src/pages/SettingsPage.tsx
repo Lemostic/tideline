@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
@@ -186,7 +187,7 @@ export function SettingsPage() {
               <span>启动页</span>
               <span className="settings-row-hint">每次打开应用进入的页面</span>
             </span>
-            <select
+            <AppSelect
               className="select settings-select"
               value={settings.startPage}
               onChange={(event) =>
@@ -197,7 +198,7 @@ export function SettingsPage() {
               <option value="/">工作台</option>
               <option value="/tasks">我的任务</option>
               <option value="/inbox">收件箱</option>
-            </select>
+            </AppSelect>
           </label>
 
           <label className="settings-row">
@@ -205,7 +206,7 @@ export function SettingsPage() {
               <span>默认看板视图</span>
               <span className="settings-row-hint">打开看板时优先显示的视图</span>
             </span>
-            <select
+            <AppSelect
               className="select settings-select"
               value={settings.defaultView}
               onChange={(event) =>
@@ -217,7 +218,7 @@ export function SettingsPage() {
               <option value="table">表格</option>
               <option value="gantt">甘特</option>
               <option value="calendar">日历</option>
-            </select>
+            </AppSelect>
           </label>
 
           <label className="settings-row">
@@ -277,7 +278,7 @@ export function SettingsPage() {
               <span>每周起始日</span>
               <span className="settings-row-hint">影响「我的任务」本周分桶与日历列顺序</span>
             </span>
-            <select
+            <AppSelect
               className="select settings-select"
               value={settings.weekStartsOn}
               onChange={(event) =>
@@ -287,7 +288,7 @@ export function SettingsPage() {
             >
               <option value={1}>周一</option>
               <option value={0}>周日</option>
-            </select>
+            </AppSelect>
           </label>
 
           <label className="settings-row">
@@ -295,7 +296,7 @@ export function SettingsPage() {
               <span>卡片尺寸</span>
               <span className="settings-row-hint">统一影响模板中心、工作台看板卡片与看板集卡片</span>
             </span>
-            <select
+            <AppSelect
               className="select settings-select"
               value={settings.cardSize}
               onChange={(event) =>
@@ -308,7 +309,7 @@ export function SettingsPage() {
                   {option.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
 
           <label className="settings-row">

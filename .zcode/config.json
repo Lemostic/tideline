@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "enabled": true,
+    "events": {
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"${ZCODE_PROJECT_DIR}\\scripts\\package-on-version-bump.ps1\"",
+              "timeout": 15,
+              "statusMessage": "检查版本是否升级，升级则后台打包"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { PageHeadBand } from '@/components/PageHeadBand';
@@ -127,7 +128,6 @@ export function InboxPage() {
       {items.length > 0 ? (
         <div className="section-head inbox-section-head">
           <span className="section-title">待整理</span>
-          <span className="section-count">{items.length} 条</span>
           <div className="section-actions">
             <span className="inbox-hint">按记录时间倒序</span>
           </div>
@@ -296,7 +296,7 @@ function ConvertInboxDialog({ item, onClose, onConverted }: ConvertInboxDialogPr
         <>
           <label className="field">
             <span className="field-label">放入看板</span>
-            <select
+            <AppSelect
               className="select"
               value={boardId}
               onChange={(event) => setBoardId(event.target.value)}
@@ -307,13 +307,13 @@ function ConvertInboxDialog({ item, onClose, onConverted }: ConvertInboxDialogPr
                   {board.title}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
 
           <div className="field">
             <span className="field-label">放入列表</span>
             {lists.length > 0 ? (
-              <select
+              <AppSelect
                 className="select"
                 value={activeListId}
                 onChange={(event) => setListId(event.target.value)}
@@ -324,7 +324,7 @@ function ConvertInboxDialog({ item, onClose, onConverted }: ConvertInboxDialogPr
                     {list.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             ) : (
               <p className="inbox-convert-nolist">这个看板还没有列表，先在里面添加一个列表吧。</p>
             )}

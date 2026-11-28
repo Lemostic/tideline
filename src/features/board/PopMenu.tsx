@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Dropdown } from 'antd';
+import type { MenuProps } from 'antd';
+import type { ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/Icon';
 
 export type PopMenuEntry =
@@ -19,64 +21,35 @@ interface PopMenuProps {
 }
 
 /**
- * 轻量下拉菜单：复用 base.css 的 .menu / .menu-pop 样式。
- * 点击外部或按 Esc 关闭；选择菜单项后先关闭再执行动作。
+ * 下拉菜单:antd Dropdown 承载,保留 entries 声明式 API;
+ * 选择菜单项后由 antd 负责关闭浮层,再执行动作。
  */
 export function PopMenu({ entries, ariaLabel, trigger, align = 'right' }: PopMenuProps) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const items: MenuProps['items'] = entries.map((entry, index) =>
+    entry.kind === 'sep'
+      ? { type: 'divider', key: `sep-${index}` }
+      : {
+          key: entry.label,
+          label: entry.label,
+          icon: entry.icon ? <Icon name={entry.icon} size={14} /> : undefined,
+          danger: entry.danger,
+        },
+  );
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const onMenuClick: MenuProps['onClick'] = ({ key }) => {
+    const entry = entries.find((item) => item.kind === 'item' && item.label === key);
+    if (entry && entry.kind === 'item') entry.onSelect();
+  };
 
   return (
-    <div className="menu" ref={rootRef}>
-      <button
-        type="button"
-        className="btn btn-icon"
-        aria-label={ariaLabel}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
+    <Dropdown
+      menu={{ items, onClick: onMenuClick }}
+      trigger={['click']}
+      placement={align === 'right' ? 'bottomRight' : 'bottomLeft'}
+    >
+      <button type="button" className="btn btn-icon" aria-label={ariaLabel} title={ariaLabel}>
         {trigger ?? <Icon name="more" size={16} />}
       </button>
-      {open ? (
-        <div className={`menu-pop ${align}`} role="menu">
-          {entries.map((entry, index) =>
-            entry.kind === 'sep' ? (
-              <div className="menu-sep" key={`sep-${index}`} />
-            ) : (
-              <button
-                key={entry.label}
-                type="button"
-                role="menuitem"
-                className={`menu-item${entry.danger ? ' danger' : ''}`}
-                onClick={() => {
-                  setOpen(false);
-                  entry.onSelect();
-                }}
-              >
-                {entry.icon ? <Icon name={entry.icon} size={14} /> : null}
-                <span>{entry.label}</span>
-              </button>
-            ),
-          )}
-        </div>
-      ) : null}
-    </div>
+    </Dropdown>
   );
 }

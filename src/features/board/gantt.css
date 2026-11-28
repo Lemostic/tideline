@@ -276,7 +276,7 @@
 
 .gantt-day-weekday {
   color: var(--faint);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.1;
 }
 
@@ -390,7 +390,7 @@
   border-radius: 4px;
   background: var(--surface);
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .gantt-task-badge.is-plain {
@@ -532,7 +532,7 @@
 .gantt-task-range {
   overflow: hidden;
   color: var(--faint);
-  font-size: 9px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -599,7 +599,7 @@
   flex: 0 0 auto;
   margin-left: auto;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   opacity: 0.9;
 }

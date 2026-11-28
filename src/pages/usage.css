@@ -87,7 +87,7 @@
 .usage-error {
   border-color: var(--danger-soft);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .usage-notice-text {
@@ -150,7 +150,7 @@
 
 .usage-kpi-hint {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -338,7 +338,7 @@
 
 .usage-trend-label {
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

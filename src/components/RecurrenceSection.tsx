@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 /**
  * 任务详情里的「重复任务」与「最近活动」（V0.11）。
  *
@@ -152,7 +153,7 @@ export function RecurrenceSection({ card }: RecurrenceSectionProps) {
         <div className="td-recurrence-form">
           <label className="td-inline-field">
             <span>重复频率</span>
-            <select
+            <AppSelect
               className="select"
               value={frequency}
               onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
@@ -163,7 +164,7 @@ export function RecurrenceSection({ card }: RecurrenceSectionProps) {
                   {RECURRENCE_FREQUENCY_LABEL[key]}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
 
           {frequency === 'weekly' ? (

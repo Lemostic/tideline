@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Modal } from '@/components/Modal';
@@ -107,7 +108,7 @@ export function TaskLinkModal({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <select
+        <AppSelect
           className="select goal-link-board"
           value={boardFilter}
           onChange={(event) => setBoardFilter(event.target.value)}
@@ -119,7 +120,7 @@ export function TaskLinkModal({
               {board.title}
             </option>
           ))}
-        </select>
+        </AppSelect>
       </div>
 
       <div className="goal-link-list">

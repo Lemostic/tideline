@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 /**
  * 本地规则与提醒设置（V0.11）。
  *
@@ -288,7 +289,7 @@ export function AutomationSettings() {
 
           <label className="auto-field">
             <span>触发时机</span>
-            <select
+            <AppSelect
               className="select"
               value={trigger}
               onChange={(event) => setTrigger(event.target.value as RuleTrigger)}
@@ -298,20 +299,20 @@ export function AutomationSettings() {
                   {TRIGGER_LABEL[key]}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </label>
 
           {trigger === 'move_to_list' ? (
             <label className="auto-field">
               <span>目标列表</span>
-              <select className="select" value={listId} onChange={(event) => setListId(event.target.value)}>
+              <AppSelect className="select" value={listId} onChange={(event) => setListId(event.target.value)}>
                 <option value="">选择列表…</option>
                 {lists.map((list) => (
                   <option key={list.id} value={list.id}>
                     {boardTitle(list.boardId)} · {list.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
           ) : null}
 
@@ -344,7 +345,7 @@ export function AutomationSettings() {
                   onChange={(event) => setPriority(event.target.checked ? 'medium' : null)}
                 />
                 设置优先级
-                <select
+                <AppSelect
                   className="select auto-priority"
                   value={priority ?? ''}
                   disabled={priority === null}
@@ -359,7 +360,7 @@ export function AutomationSettings() {
                       {item.label}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
               <label className="auto-action">
                 添加标签

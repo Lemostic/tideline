@@ -191,7 +191,7 @@
   border-radius: 999px;
   background: var(--success-soft);
   color: var(--success-ink);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -210,7 +210,7 @@
   border-radius: 5px;
   background: var(--surface-sunken);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -322,7 +322,7 @@
 
 .trash-item .btn.trash-purge-btn:hover:not(:disabled) {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .trash-confirm {

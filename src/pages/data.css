@@ -21,7 +21,7 @@
 .data-flash.is-error {
   border-color: var(--danger-glow);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .data-grid {
@@ -71,7 +71,7 @@
 
 .data-card-icon.is-import {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .data-card-title {
@@ -114,7 +114,7 @@
 
 .data-stat-label {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .data-path {
@@ -126,7 +126,7 @@
 
 .data-path-label {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .data-path-value {
@@ -185,13 +185,13 @@
 
 .data-result-path {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   word-break: break-all;
 }
 
 .data-result-meta {
-  font-size: 10.5px;
+  font-size: 11px;
   opacity: 0.8;
 }
 
@@ -223,7 +223,7 @@
   border-radius: 4px;
   background: var(--surface-sunken);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .data-confirm p {

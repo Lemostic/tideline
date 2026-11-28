@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -508,6 +509,10 @@ export function TaskDrawer() {
                   const next = !card.completed;
                   void updateCard(card.id, { completed: next });
                   notify(next ? '已标记完成' : '已恢复为进行中', next ? 'success' : 'default');
+                  // 子任务没做完就完成父任务时，顺手提醒一句；不拦动作
+                  if (next && subtaskTotal > 0 && subtaskDone < subtaskTotal) {
+                    notify(`还有 ${subtaskTotal - subtaskDone} 个子任务未完成`, 'default');
+                  }
                 }}
               >
                 <Icon name={card.completed ? 'check-circle' : 'check'} size={13} />
@@ -567,7 +572,7 @@ export function TaskDrawer() {
                     <em>跟随父任务</em>
                   </span>
                 ) : (
-                  <select
+                  <AppSelect
                     className="select"
                     value={card.listId}
                     onChange={(event) => void updateCard(card.id, { listId: event.target.value })}
@@ -578,7 +583,7 @@ export function TaskDrawer() {
                         {list.title}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 )}
               </div>
             </div>
@@ -789,7 +794,7 @@ export function TaskDrawer() {
                       <span className="td-dependency-title" title={row.card.title}>
                         {row.card.title}
                       </span>
-                      <select
+                      <AppSelect
                         className="td-dependency-type"
                         value={row.type}
                         aria-label={`${row.card.title} 的关系类型`}
@@ -803,7 +808,7 @@ export function TaskDrawer() {
                             {item.label}
                           </option>
                         ))}
-                      </select>
+                      </AppSelect>
                       {done ? <span className="td-dependency-state">已完成</span> : null}
                       <button
                         type="button"
@@ -833,7 +838,7 @@ export function TaskDrawer() {
 
             {dependencyOptions.length > 0 ? (
               <div className="td-dependency-add-row">
-                <select
+                <AppSelect
                   className="td-dependency-type"
                   value={relationPickType}
                   aria-label="新关系类型"
@@ -844,10 +849,10 @@ export function TaskDrawer() {
                       {item.label}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
                 <label className="td-dependency-add">
                   <Icon name="plus" size={12} />
-                  <select
+                  <AppSelect
                     value={dependencyPick}
                     aria-label="添加任务关系"
                     onChange={(event) => addRelation(event.target.value, relationPickType)}
@@ -867,7 +872,7 @@ export function TaskDrawer() {
                         ))}
                       </optgroup>
                     ) : null}
-                  </select>
+                  </AppSelect>
                 </label>
               </div>
             ) : (
@@ -892,7 +897,7 @@ export function TaskDrawer() {
                         {field.name}
                       </span>
                       {field.fieldType === 'select' ? (
-                        <select
+                        <AppSelect
                           className="td-custom-field-select"
                           value={current?.valueText ?? ''}
                           aria-label={`${field.name} 取值`}
@@ -906,7 +911,7 @@ export function TaskDrawer() {
                               {option.label}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       ) : (
                         <input
                           className="td-custom-field-input"
@@ -1022,7 +1027,7 @@ export function TaskDrawer() {
                 {card.labels.map((label) => (
                   <span key={label} className="td-label-group">
                     <span className="td-label" style={labelStyle(label, board)}>{label}</span>
-                    <select
+                    <AppSelect
                       className="td-label-color"
                       aria-label={`标签「${label}」颜色`}
                       title={`修改「${label}」的颜色（本看板所有任务）`}
@@ -1032,7 +1037,7 @@ export function TaskDrawer() {
                       {BOARD_COLORS.map((color) => (
                         <option key={color.key} value={color.key}>{color.label}</option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <button type="button" className="td-label-remove" onClick={() => removeLabel(label)} aria-label={`移除标签「${label}」`} title={`移除标签「${label}」`}>
                       <Icon name="x" size={10} />
                     </button>

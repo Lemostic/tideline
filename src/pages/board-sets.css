@@ -73,7 +73,7 @@
   margin: 3px 0 0;
   overflow: hidden;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -84,7 +84,7 @@
   flex-wrap: wrap;
   gap: 5px 12px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .board-set-card-stats strong {
@@ -113,7 +113,7 @@
   border-radius: 5px;
   background: var(--surface-sunken);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -139,7 +139,7 @@
   padding-top: 8px;
   border-top: 1px solid var(--line);
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .board-set-open {
@@ -376,7 +376,7 @@
 
 .set-summary-item span {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .set-summary-item strong {
@@ -469,7 +469,7 @@
 .set-table-meta {
   padding: 0 2px 7px;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .set-table-wrap {
@@ -495,7 +495,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--surface-muted);
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -584,7 +584,7 @@
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -599,7 +599,7 @@
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -611,7 +611,7 @@
 
 .set-due {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -627,7 +627,7 @@
 
 .set-label {
   padding: 0 5px;
-  font-size: 9.5px;
+  font-size: 10px;
   line-height: 17px;
 }
 
@@ -638,7 +638,7 @@
 
 .set-updated {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 

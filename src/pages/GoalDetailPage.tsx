@@ -108,21 +108,19 @@ export function GoalDetailPage() {
 
   return (
     <div className="page goals-page goal-detail-page">
-      <div className="goal-detail-top">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/goals')}>
-          <Icon name="arrow-left" size={13} />
-          目标
-        </button>
-        <span className="goal-detail-crumb">
-          {ancestors.slice(0, -1).map((item) => (
-            <span key={item.id}>
-              {item.title}
-              <Icon name="chevron-right" size={11} />
-            </span>
-          ))}
-          <strong>{goal.title}</strong>
-        </span>
-      </div>
+      {/* 顶栏已有「返回 + 目标 + 标题」，这里只在有父目标层级时补一条层级链 */}
+      {ancestors.length > 1 ? (
+        <div className="goal-detail-top">
+          <span className="goal-detail-crumb">
+            {ancestors.slice(0, -1).map((item) => (
+              <span key={item.id}>
+                {item.title}
+                <Icon name="chevron-right" size={11} />
+              </span>
+            ))}
+          </span>
+        </div>
+      ) : null}
 
       <header className="goal-detail-head">
         <div className="goal-detail-head-main">

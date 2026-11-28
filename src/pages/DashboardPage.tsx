@@ -33,7 +33,7 @@ import { useUiStore } from '@/store/uiStore';
 import './dashboard.css';
 
 const STATUS_COLORS: Record<string, string> = {
-  completed: '#0f766e',
+  completed: '#2f8a53',
   overdue: '#c54a3a',
   today: '#e9a23b',
   week: '#4c8dff',
@@ -256,7 +256,6 @@ export function DashboardPage() {
         <KpiCard
           label="回收站"
           value={String(data.kpis.trash)}
-          sub={`近 ${rangeDays} 天完成 ${data.kpis.completedInRange}`}
           icon="trash"
         />
       </section>
@@ -353,8 +352,8 @@ export function DashboardPage() {
               </p>
             </div>
             <div className="dash-legend">
-              <span><i style={{ background: '#0f766e' }} />新建</span>
-              <span><i style={{ background: '#e9a23b' }} />完成</span>
+              <span><i style={{ background: "var(--primary)" }} />新建</span>
+              <span><i style={{ background: "var(--accent)" }} />完成</span>
             </div>
           </div>
           <TrendChart points={data.trend} />
@@ -437,8 +436,8 @@ export function DashboardPage() {
               <p className="dash-card-desc">按周统计新建与完成，净增为正说明在堆积</p>
             </div>
             <div className="dash-legend">
-              <span><i style={{ background: '#0f766e' }} />新建</span>
-              <span><i style={{ background: '#e9a23b' }} />完成</span>
+              <span><i style={{ background: "var(--primary)" }} />新建</span>
+              <span><i style={{ background: "var(--accent)" }} />完成</span>
             </div>
           </div>
           <ThroughputBars points={data.throughput} />
@@ -498,7 +497,8 @@ function crossFilterLabel(data: ReturnType<typeof buildDashboard>): string {
 interface KpiCardProps {
   label: string;
   value: string;
-  sub: string;
+  /** 副标必须说明本卡的口径;没有贴切口径就留空,宁缺毋滥 */
+  sub?: string;
   icon: 'list' | 'check-circle' | 'clock' | 'calendar' | 'link' | 'trash';
   tone?: 'primary' | 'danger' | 'warn';
   progress?: number;
@@ -514,7 +514,7 @@ function KpiCard({ label, value, sub, icon, tone, progress }: KpiCardProps) {
         </span>
       </div>
       <div className="dash-kpi-value">{value}</div>
-      <div className="dash-kpi-sub">{sub}</div>
+      {sub ? <div className="dash-kpi-sub">{sub}</div> : null}
       {progress !== undefined ? (
         <div className="dash-kpi-progress">
           <span style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -1036,7 +1036,7 @@ function PoolOverview({ pool }: { pool: ReturnType<typeof buildPoolBreakdown> })
           <strong className="dash-pool-stat-value">{percent(pool.completionRate)}</strong>
         </span>
         <span className="dash-pool-stat">
-          <span className="dash-pool-stat-label">陈积 30 天+</span>
+          <span className="dash-pool-stat-label">滞留超 30 天</span>
           <strong className={`dash-pool-stat-value${pool.stale > 0 ? ' is-danger' : ''}`}>
             {pool.stale}
           </strong>

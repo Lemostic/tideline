@@ -173,7 +173,8 @@ export function TaskCard({
       ) : null}
 
       <div className="task-card-meta">
-        {dueLabel ? (
+        {/* 已完成的卡不再挂到期/逾期徽标：完成状态下告警只剩误导 */}
+        {dueLabel && !card.completed ? (
           <span
             className={`chip task-card-meta-item task-card-due${
               dueTone === 'overdue' ? ' is-overdue' : ''
@@ -217,8 +218,8 @@ export function TaskCard({
           </span>
         ) : null}
 
-        {/* 什么都没填时，只给一条安静的提示，而不是三行「无……」占位 */}
-        {!dueLabel && !priority && subtaskTotal === 0 && !card.startDate ? (
+        {/* 什么都没填时，只给一条安静的提示，而不是三行「无……」占位；已完成的卡不需要补元数据 */}
+        {!card.completed && !dueLabel && !priority && subtaskTotal === 0 && !card.startDate ? (
           <span className="task-card-hint" title="补充截止日期、优先级或子任务，让这张卡可被跟进">
             补充截止日期或优先级
           </span>

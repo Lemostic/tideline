@@ -1,3 +1,4 @@
+import { AppSelect } from '@/components/AppSelect';
 import { useMemo, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { PageHeadBand } from '@/components/PageHeadBand';
@@ -105,7 +106,7 @@ export function MyTasksPage() {
           <div className="tasks-toolbar">
             <label className="tasks-tool" title="按看板筛选">
               <Icon name="layout-grid" size={14} />
-              <select
+              <AppSelect
                 className="tasks-tool-select"
                 value={filterValid ? boardFilter : ALL_BOARDS}
                 onChange={(event) => setBoardFilter(event.target.value)}
@@ -117,7 +118,7 @@ export function MyTasksPage() {
                     {board.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <Icon name="chevron-down" size={13} className="tasks-tool-caret" />
             </label>
 
@@ -125,7 +126,7 @@ export function MyTasksPage() {
 
             <label className="tasks-tool" title="排序方式">
               <Icon name="arrow-up-down" size={14} />
-              <select
+              <AppSelect
                 className="tasks-tool-select"
                 value={sort}
                 onChange={(event) => setSort(event.target.value as TaskSortKey)}
@@ -136,7 +137,7 @@ export function MyTasksPage() {
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <Icon name="chevron-down" size={13} className="tasks-tool-caret" />
             </label>
 
@@ -205,11 +206,10 @@ export function MyTasksPage() {
             ))}
           </div>
 
-          <p className="tasks-foot">
-            {visibleCount > 0
-              ? `当前显示 ${visibleCount} 个任务，${showCompleted ? '包含已完成' : '未包含已完成'}`
-              : '当前筛选下没有任务，试试切换看板或显示已完成'}
-          </p>
+          {/* 计数已在页头读数条呈现,这里只在筛选结果为空时提示 */}
+          {visibleCount === 0 ? (
+            <p className="tasks-foot">当前筛选下没有任务，试试切换看板或显示已完成</p>
+          ) : null}
         </>
       )}
     </div>

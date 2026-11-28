@@ -74,7 +74,6 @@ export function Sidebar() {
         >
           <Icon name="trash" size={14} />
           <span>回收站</span>
-          <small>恢复已删除任务</small>
         </NavLink>
         <NavLink
           to="/settings"

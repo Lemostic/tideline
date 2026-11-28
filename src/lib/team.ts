@@ -11,7 +11,15 @@ import type {
   ProjectRole,
   TeamMember,
 } from './types';
-import { diffDays } from './date';
+import {
+  diffDays,
+  endOfWeek,
+  formatMonthDay,
+  parseDateKey,
+  startOfWeek,
+  toDateKey,
+  type WeekStart,
+} from './date';
 
 export const PROJECT_COLORS = [
   '#0f766e',
@@ -493,10 +501,6 @@ export interface MemberPortrait {
   leaveDays: number;
   /** 请假记录条数 */
   leaveCount: number;
-  /** 绩效净分 */
-  performancePoints: number;
-  /** 绩效记录条数 */
-  performanceCount: number;
   /** 画像标签 */
   tags: MemberPortraitTag[];
 }
@@ -506,30 +510,29 @@ export interface PortraitSource {
   tenures: MemberTenure[];
   overtime: OvertimeRecord[];
   leave: LeaveRecord[];
-  performance: PerformanceRecord[];
   roles: ProjectRole[];
 }
 
-/** 按项目生成成员画像：投入、加班、请假、绩效四个维度合并成一张画像。 */
+/**
+ * 按项目生成成员画像：只合并投入、加班、请假三个维度。
+ * 绩效数据敏感且与画像无关，这里不做任何体现（V0.17.0 起）。
+ */
 export function memberPortraits(source: PortraitSource, projectId: string): MemberPortrait[] {
   const members = source.members.filter((member) => member.projectId === projectId);
   const tenures = source.tenures.filter((tenure) => tenure.projectId === projectId);
   const overtime = source.overtime.filter((record) => record.projectId === projectId);
   const leave = source.leave.filter((record) => record.projectId === projectId);
-  const performance = source.performance.filter((record) => record.projectId === projectId);
 
   const portraits = members.map((member) => {
     const segments = tenures.filter((tenure) => tenure.memberId === member.id);
     const memberOvertime = overtime.filter((record) => record.memberId === member.id);
     const memberLeaveRecords = leave.filter((record) => record.memberId === member.id);
-    const memberPerformance = performance.filter((record) => record.memberId === member.id);
 
     const totalDays = segments.reduce((sum, tenure) => sum + tenureDays(tenure), 0);
     const done = memberOvertime.filter((record) => record.status === 'done');
     const absent = memberOvertime.filter((record) => record.status === 'absent');
     const scheduled = memberOvertime.filter((record) => record.status === 'planned');
     const realized = done.length + absent.length;
-    const points = memberPerformance.reduce((sum, record) => sum + record.points, 0);
     const leaveDays = leaveDaysTotal(memberLeaveRecords);
 
     const portrait: MemberPortrait = {
@@ -546,8 +549,6 @@ export function memberPortraits(source: PortraitSource, projectId: string): Memb
       attendanceRate: realized > 0 ? done.length / realized : null,
       leaveDays,
       leaveCount: memberLeaveRecords.length,
-      performancePoints: points,
-      performanceCount: memberPerformance.length,
       tags: [],
     };
     portrait.tags = portraitTags(portrait);
@@ -562,7 +563,7 @@ export function memberPortraits(source: PortraitSource, projectId: string): Memb
   );
 }
 
-/** 由画像数据推导标签：正向标签与需要关注的标签都写明依据。 */
+/** 由画像数据推导标签：只看投入与出勤，正向标签与需要关注的标签都写明依据。 */
 export function portraitTags(portrait: MemberPortrait): MemberPortraitTag[] {
   const tags: MemberPortraitTag[] = [];
   if (portrait.active && portrait.tenureDays >= PORTRAIT_THRESHOLD.tenureDays) {
@@ -583,12 +584,6 @@ export function portraitTags(portrait: MemberPortrait): MemberPortraitTag[] {
   if (portrait.overtimeAbsent > portrait.overtimeDone && portrait.overtimeAbsent > 0) {
     tags.push({ key: 'attendance-bad', label: '周末缺席偏多', tone: 'warning' });
   }
-  if (portrait.performancePoints > 0) {
-    tags.push({ key: 'performance-good', label: '绩效突出', tone: 'positive' });
-  }
-  if (portrait.performancePoints < 0) {
-    tags.push({ key: 'performance-bad', label: '绩效待改进', tone: 'warning' });
-  }
   if (portrait.leaveDays >= PORTRAIT_THRESHOLD.leaveDays) {
     tags.push({ key: 'leave-long', label: '请假期偏长', tone: 'warning' });
   }
@@ -598,4 +593,463 @@ export function portraitTags(portrait: MemberPortrait): MemberPortraitTag[] {
 /** 需要关注的标签数量，用于在画像卡片上标出关注度。 */
 export function portraitAttentionCount(portrait: MemberPortrait): number {
   return portrait.tags.filter((tag) => tag.tone === 'warning').length;
+}
+
+// ---------- 角色分组（V0.17.0） ----------
+
+export interface RoleMemberGroup {
+  /** null 表示「未分配角色」（角色可能已被删除） */
+  role: ProjectRole | null;
+  members: TeamMember[];
+}
+
+/**
+ * 把成员按项目角色分组，角色按 position 排序。
+ * includeEmpty 为 true 时保留没有成员的角色（便于展示角色结构）；
+ * 未分配到有效角色的成员归入 role=null 的分组，排在最后。
+ */
+export function membersGroupedByRole(
+  members: TeamMember[],
+  roles: ProjectRole[],
+  includeEmpty = false,
+): RoleMemberGroup[] {
+  const ordered = [...roles].sort(
+    (a, b) => a.position - b.position || a.name.localeCompare(b.name),
+  );
+  const grouped = new Map<string, TeamMember[]>();
+  const unassigned: TeamMember[] = [];
+  for (const member of members) {
+    const role = ordered.find((item) => item.id === member.roleId);
+    if (!role) {
+      unassigned.push(member);
+      continue;
+    }
+    const list = grouped.get(role.id);
+    if (list) list.push(member);
+    else grouped.set(role.id, [member]);
+  }
+  const groups: RoleMemberGroup[] = ordered
+    .map((role) => ({ role, members: grouped.get(role.id) ?? [] }))
+    .filter((group) => includeEmpty || group.members.length > 0);
+  if (unassigned.length > 0) groups.push({ role: null, members: unassigned });
+  return groups;
+}
+
+export interface RoleTenureGroup {
+  role: ProjectRole | null;
+  summaries: MemberTenureSummary[];
+  /** 该组投入人天合计 */
+  totalDays: number;
+}
+
+/** 成员投入汇总按角色分组，组内沿用 tenureSummaryForProject 的排序。 */
+export function tenureSummariesGroupedByRole(
+  summaries: MemberTenureSummary[],
+  roles: ProjectRole[],
+): RoleTenureGroup[] {
+  return membersGroupedByRole(
+    summaries.map((summary) => summary.member),
+    roles,
+  ).map((group) => {
+    const ids = new Set(group.members.map((member) => member.id));
+    const groupSummaries = summaries.filter((summary) => ids.has(summary.member.id));
+    return {
+      role: group.role,
+      summaries: groupSummaries,
+      totalDays: groupSummaries.reduce((sum, item) => sum + item.totalDays, 0),
+    };
+  });
+}
+
+// ---------- 周末加班：按人 → 按月（V0.17.0 手风琴视图） ----------
+
+export interface OvertimeMonthGroup {
+  /** YYYY-MM */
+  month: string;
+  /** 按日期升序 */
+  records: OvertimeRecord[];
+  doneHours: number;
+  doneCount: number;
+  absentCount: number;
+  plannedCount: number;
+}
+
+export interface OvertimeMemberGroup {
+  member: TeamMember;
+  /** 按月份倒序（当前月在前） */
+  months: OvertimeMonthGroup[];
+  doneHours: number;
+  doneCount: number;
+  absentCount: number;
+  plannedCount: number;
+  recordCount: number;
+}
+
+/**
+ * 把加班记录整理成「人 → 月」两级分组：
+ * 每人一张卡片，卡片内按月手风琴折叠；只包含有记录的成员，按累计工时排序。
+ */
+export function overtimeByMemberMonth(
+  records: OvertimeRecord[],
+  members: TeamMember[],
+): OvertimeMemberGroup[] {
+  const memberById = new Map(members.map((member) => [member.id, member]));
+  const byMember = new Map<string, OvertimeRecord[]>();
+  for (const record of records) {
+    const list = byMember.get(record.memberId);
+    if (list) list.push(record);
+    else byMember.set(record.memberId, [record]);
+  }
+  return [...byMember.entries()]
+    .map(([memberId, memberRecords]) => {
+      const monthMap = new Map<string, OvertimeRecord[]>();
+      for (const record of memberRecords) {
+        const key = record.date.slice(0, 7) || '未知月份';
+        const list = monthMap.get(key);
+        if (list) list.push(record);
+        else monthMap.set(key, [record]);
+      }
+      const months: OvertimeMonthGroup[] = [...monthMap.entries()]
+        .map(([month, monthRecords]) => ({
+          month,
+          records: [...monthRecords].sort((a, b) => a.date.localeCompare(b.date)),
+          doneHours: Math.round(overtimeHoursInMonth(monthRecords, month) * 10) / 10,
+          doneCount: monthRecords.filter((record) => record.status === 'done').length,
+          absentCount: monthRecords.filter((record) => record.status === 'absent').length,
+          plannedCount: monthRecords.filter((record) => record.status === 'planned').length,
+        }))
+        .sort((a, b) => b.month.localeCompare(a.month));
+      const member = memberById.get(memberId);
+      return {
+        member,
+        months,
+        doneHours: Math.round(overtimeDoneHours(memberRecords) * 10) / 10,
+        doneCount: memberRecords.filter((record) => record.status === 'done').length,
+        absentCount: memberRecords.filter((record) => record.status === 'absent').length,
+        plannedCount: memberRecords.filter((record) => record.status === 'planned').length,
+        recordCount: memberRecords.length,
+      };
+    })
+    .filter((group): group is OvertimeMemberGroup => group.member !== null)
+    .sort((a, b) => b.doneHours - a.doneHours || a.member.name.localeCompare(b.member.name));
+}
+
+/**
+ * 把加班记录按月分组（不分人）：月份倒序，月内按日期升序。
+ * 行上由调用方补充成员信息。
+ */
+export function overtimeByMonth(records: OvertimeRecord[]): OvertimeMonthGroup[] {
+  const monthMap = new Map<string, OvertimeRecord[]>();
+  for (const record of records) {
+    const key = record.date.slice(0, 7) || '未知月份';
+    const list = monthMap.get(key);
+    if (list) list.push(record);
+    else monthMap.set(key, [record]);
+  }
+  return [...monthMap.entries()]
+    .map(([month, monthRecords]) => ({
+      month,
+      records: [...monthRecords].sort((a, b) => a.date.localeCompare(b.date)),
+      doneHours: Math.round(overtimeHoursInMonth(monthRecords, month) * 10) / 10,
+      doneCount: monthRecords.filter((record) => record.status === 'done').length,
+      absentCount: monthRecords.filter((record) => record.status === 'absent').length,
+      plannedCount: monthRecords.filter((record) => record.status === 'planned').length,
+    }))
+    .sort((a, b) => b.month.localeCompare(a.month));
+}
+
+// ---------- 绩效加减分：按月分组（V0.17.0 敏感信息遮罩） ----------
+
+export interface PerformanceMonthGroup {
+  /** YYYY-MM */
+  month: string;
+  /** 按日期倒序 */
+  records: PerformanceRecord[];
+  plus: number;
+  /** 减分绝对值合计 */
+  minus: number;
+  net: number;
+  count: number;
+}
+
+/** 绩效记录按月份分组倒序，月份内按日期倒序；聚合值可安全展示，明细受遮罩控制。 */
+export function performanceByMonth(records: PerformanceRecord[]): PerformanceMonthGroup[] {
+  const byMonth = new Map<string, PerformanceRecord[]>();
+  for (const record of records) {
+    const key = record.date.slice(0, 7) || '未知月份';
+    const list = byMonth.get(key);
+    if (list) list.push(record);
+    else byMonth.set(key, [record]);
+  }
+  return [...byMonth.entries()]
+    .map(([month, monthRecords]) => {
+      const plus = monthRecords
+        .filter((record) => record.points > 0)
+        .reduce((sum, record) => sum + record.points, 0);
+      const minus = monthRecords
+        .filter((record) => record.points < 0)
+        .reduce((sum, record) => sum + Math.abs(record.points), 0);
+      const net = monthRecords.reduce((sum, record) => sum + record.points, 0);
+      return {
+        month,
+        records: [...monthRecords].sort((a, b) => b.date.localeCompare(a.date)),
+        plus: Math.round(plus * 10) / 10,
+        minus: Math.round(minus * 10) / 10,
+        net: Math.round(net * 10) / 10,
+        count: monthRecords.length,
+      };
+    })
+    .sort((a, b) => b.month.localeCompare(a.month));
+}
+
+// ---------- 请假记录：GitHub 式日历热力图（V0.17.0） ----------
+
+export type LeaveCalendarDimension = 'year' | 'month' | 'week';
+
+export interface LeaveHeatEntry {
+  memberId: string;
+  recordId: string;
+  leaveType: LeaveType;
+  /** 该条记录的手工填写请假天数（用于提示文案，不做日历切分） */
+  days: number;
+}
+
+export interface LeaveHeatCell {
+  date: string;
+  /** 当日在请假中的成员数（同一天多条记录同成员只算一人） */
+  count: number;
+  entries: LeaveHeatEntry[];
+}
+
+/**
+ * 把 [fromKey, toKey] 范围内的请假记录展开成日历单元格。
+ * 一条记录只覆盖它与范围的交集（起止都要裁剪），封顶 LEAVE_DAYS_MAX 天防异常数据。
+ */
+export function leaveHeatCells(
+  records: LeaveRecord[],
+  fromKey: string,
+  toKey: string,
+): Map<string, LeaveHeatCell> {
+  const cells = new Map<string, LeaveHeatCell>();
+  for (const record of records) {
+    // 与范围的交集：起点取较晚者、终点取较早者；无交集跳过
+    const start = record.startDate > fromKey ? record.startDate : fromKey;
+    const end = record.endDate < toKey ? record.endDate : toKey;
+    const span = Math.min(leaveSpanDays(start, end), LEAVE_DAYS_MAX);
+    if (span <= 0) continue;
+    const cursor = parseDateKey(start);
+    if (!cursor) continue;
+    for (let i = 0; i < span; i += 1) {
+      const key = toDateKey(cursor);
+      if (key > end) break;
+      const cell = cells.get(key);
+      const entry: LeaveHeatEntry = {
+        memberId: record.memberId,
+        recordId: record.id,
+        leaveType: record.leaveType,
+        days: record.days,
+      };
+      if (cell) cell.entries.push(entry);
+      else cells.set(key, { date: key, count: 1, entries: [entry] });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+  }
+  for (const cell of cells.values()) {
+    cell.count = new Set(cell.entries.map((entry) => entry.memberId)).size;
+  }
+  return cells;
+}
+
+export interface LeaveCalendarMonthLabel {
+  /** 该列在 weeks 中的下标 */
+  col: number;
+  /** 月份 YYYY-MM */
+  month: string;
+  label: string;
+}
+
+export interface LeaveCalendarGrid {
+  fromKey: string;
+  toKey: string;
+  /** 每列一周，每周固定 7 格；范围之外的日期为 null */
+  weeks: Array<Array<LeaveHeatCell | null>>;
+  /** 每列开头遇到新的月份时记录一个标签（年视图当作月份刻度） */
+  monthLabels: LeaveCalendarMonthLabel[];
+}
+
+function lastDayOfMonth(month: string): string {
+  const [year, value] = month.split('-').map(Number);
+  return toDateKey(new Date(year, value, 0));
+}
+
+/** 解析导航锚点：年视图传 YYYY、月视图传 YYYY-MM、周视图传 YYYY-MM-DD。 */
+export function leaveCalendarRange(
+  dimension: LeaveCalendarDimension,
+  anchor: string,
+  weekStartsOn: WeekStart,
+): { fromKey: string; toKey: string } {
+  if (dimension === 'year') {
+    const year = Number(anchor.slice(0, 4)) || new Date().getFullYear();
+    return { fromKey: `${year}-01-01`, toKey: `${year}-12-31` };
+  }
+  if (dimension === 'month') {
+    const month = anchor.slice(0, 7) || monthKey();
+    return { fromKey: `${month}-01`, toKey: lastDayOfMonth(month) };
+  }
+  const date = parseDateKey(anchor) ?? new Date();
+  return {
+    fromKey: toDateKey(startOfWeek(date, weekStartsOn)),
+    toKey: toDateKey(endOfWeek(date, weekStartsOn)),
+  };
+}
+
+/**
+ * 生成 GitHub 式的周列日历网格：
+ * 第一列从范围内第一周的周起点开始，范围外的日期补 null。
+ */
+export function leaveCalendarGrid(
+  records: LeaveRecord[],
+  dimension: LeaveCalendarDimension,
+  anchor: string,
+  weekStartsOn: WeekStart,
+): LeaveCalendarGrid {
+  const { fromKey, toKey } = leaveCalendarRange(dimension, anchor, weekStartsOn);
+  const gridStart = toDateKey(startOfWeek(parseDateKey(fromKey) ?? new Date(), weekStartsOn));
+  const gridEnd = toDateKey(endOfWeek(parseDateKey(toKey) ?? new Date(), weekStartsOn));
+  const cells = leaveHeatCells(records, fromKey, toKey);
+
+  const weeks: Array<Array<LeaveHeatCell | null>> = [];
+  const monthLabels: LeaveCalendarMonthLabel[] = [];
+  let cursor = parseDateKey(gridStart) ?? new Date();
+  const end = parseDateKey(gridEnd) ?? new Date();
+  let col = 0;
+  let lastMonth = '';
+  while (cursor <= end) {
+    const week: Array<LeaveHeatCell | null> = [];
+    for (let day = 0; day < 7; day += 1) {
+      const key = toDateKey(cursor);
+      const inRange = key >= fromKey && key <= toKey;
+      // 范围内的格子始终存在（没有请假就是 count 0），范围外补 null 便于渲染留空
+      week.push(inRange ? cells.get(key) ?? { date: key, count: 0, entries: [] } : null);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    const firstInRange = week.find((cell) => cell !== null);
+    if (firstInRange) {
+      const month = firstInRange.date.slice(0, 7);
+      if (month !== lastMonth) {
+        monthLabels.push({ col, month, label: `${Number(month.slice(5))}月` });
+        lastMonth = month;
+      }
+    }
+    weeks.push(week);
+    col += 1;
+  }
+  return { fromKey, toKey, weeks, monthLabels };
+}
+
+/** 当前日历范围内有重叠的请假记录（倒序），用于日历下方的明细列表。 */
+export function leaveRecordsInRange(
+  records: LeaveRecord[],
+  fromKey: string,
+  toKey: string,
+): LeaveRecord[] {
+  return records
+    .filter((record) => record.startDate <= toKey && record.endDate >= fromKey)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate) || a.id.localeCompare(b.id));
+}
+
+/** 日历导航：返回上一格 / 下一格锚点。周 ±7 天，月 ±1 月，年 ±1 年。 */
+export function shiftLeaveAnchor(
+  dimension: LeaveCalendarDimension,
+  anchor: string,
+  offset: number,
+): string {
+  if (dimension === 'year') {
+    const year = Number(anchor.slice(0, 4)) || new Date().getFullYear();
+    return `${year + offset}`;
+  }
+  if (dimension === 'month') {
+    const [year, month] = anchor.slice(0, 7).split('-').map(Number);
+    const base = new Date(
+      Number.isFinite(year) ? year : new Date().getFullYear(),
+      (Number.isFinite(month) ? month : new Date().getMonth() + 1) - 1 + offset,
+      1,
+    );
+    return monthKey(base);
+  }
+  const date = parseDateKey(anchor) ?? new Date();
+  date.setDate(date.getDate() + offset * 7);
+  return toDateKey(date);
+}
+
+/** 周视图标题：MM/DD – MM/DD。 */
+export function leaveCalendarTitle(
+  dimension: LeaveCalendarDimension,
+  anchor: string,
+): string {
+  if (dimension === 'year') return `${anchor.slice(0, 4)} 年`;
+  if (dimension === 'month') return formatMonthCN(anchor.slice(0, 7));
+  const date = parseDateKey(anchor) ?? new Date();
+  return formatMonthDay(toDateKey(date));
+}
+
+// ---------- 统计图表聚合（V0.17.0） ----------
+
+/** 从 endMonth 起往前的 count 个月份 key，升序返回，例如 ['2025-12','2026-01'...]。 */
+export function lastMonthKeys(endMonth: string, count: number): string[] {
+  const keys: string[] = [];
+  const [year, month] = endMonth.split('-').map(Number);
+  const base = new Date(
+    Number.isFinite(year) ? year : new Date().getFullYear(),
+    (Number.isFinite(month) ? month : new Date().getMonth() + 1) - 1,
+    1,
+  );
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const date = new Date(base.getFullYear(), base.getMonth() - i, 1);
+    keys.push(monthKey(date));
+  }
+  return keys;
+}
+
+/** 各月已出勤加班工时合计（排班与未出勤不计入）。 */
+export function overtimeHoursPerMonth(records: OvertimeRecord[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const record of records) {
+    if (record.status !== 'done') continue;
+    const key = record.date.slice(0, 7);
+    map.set(key, Math.round(((map.get(key) ?? 0) + record.hours) * 10) / 10);
+  }
+  return map;
+}
+
+/** 各月请假天数合计（按请假开始日期归属月份）。 */
+export function leaveDaysPerMonth(records: LeaveRecord[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const record of records) {
+    const key = record.startDate.slice(0, 7);
+    map.set(key, Math.round(((map.get(key) ?? 0) + record.days) * 100) / 100);
+  }
+  return map;
+}
+
+export interface RoleDistributionItem {
+  roleId: string;
+  name: string;
+  color: string;
+  count: number;
+}
+
+/** 在组成员的角色分布（含「未分配角色」兜底项），供环形图使用。 */
+export function roleDistribution(
+  members: TeamMember[],
+  roles: ProjectRole[],
+): RoleDistributionItem[] {
+  return membersGroupedByRole(members.filter((member) => member.status === 'active'), roles).map(
+    (group) => ({
+      roleId: group.role?.id ?? 'unassigned',
+      name: group.role?.name ?? '未分配角色',
+      color: group.role?.color ?? '#64748b',
+      count: group.members.length,
+    }),
+  );
 }

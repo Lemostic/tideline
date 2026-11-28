@@ -193,7 +193,7 @@
 
 .btn.btn-icon.inbox-delete-btn:hover:not(:disabled) {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .inbox-confirm {

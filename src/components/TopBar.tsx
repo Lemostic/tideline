@@ -9,6 +9,8 @@ const SECTION_LABELS: Record<string, string> = {
   '/tasks': '我的任务',
   '/inbox': '收件箱',
   '/templates': '模板中心',
+  '/requirements': '需求拆解',
+  '/import': '导入看板',
   '/trash': '回收站',
   '/settings': '设置',
   '/dashboard': '仪表盘',
@@ -40,6 +42,8 @@ export function TopBar() {
     : undefined;
   const goalId = pathname.startsWith('/goals/') ? pathname.slice('/goals/'.length) : null;
   const goal = goalId ? snapshot.goals.find((item) => item.id === goalId) : undefined;
+  const projectId = pathname.startsWith('/team/') ? pathname.slice('/team/'.length) : null;
+  const project = projectId ? snapshot.projects.find((item) => item.id === projectId) : undefined;
   const crumb = board ? (
     <>
       <button className="btn btn-icon" onClick={() => navigate('/')} aria-label="返回工作台">
@@ -66,6 +70,15 @@ export function TopBar() {
       <span>目标</span>
       <Icon name="chevron-right" size={12} />
       <strong>{goal.title}</strong>
+    </>
+  ) : project ? (
+    <>
+      <button className="btn btn-icon" onClick={() => navigate('/team')} aria-label="返回项目空间">
+        <Icon name="arrow-left" size={15} />
+      </button>
+      <span>项目空间</span>
+      <Icon name="chevron-right" size={12} />
+      <strong>{project.name}</strong>
     </>
   ) : (
     <>

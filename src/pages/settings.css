@@ -88,7 +88,7 @@
 
 .settings-row-hint {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -166,7 +166,7 @@
   border-radius: 4px;
   background: var(--surface-sunken);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .settings-actions {
@@ -229,7 +229,7 @@
 .settings-flash.is-error {
   border-color: var(--danger-glow);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .settings-storage {
@@ -254,7 +254,7 @@
   border-radius: 999px;
   background: var(--surface-sunken);
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .settings-badge.is-custom {
@@ -269,7 +269,7 @@
   background: var(--surface-sunken);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   word-break: break-all;
 }
@@ -289,7 +289,7 @@
 .settings-storage-hint {
   margin: 0;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -316,7 +316,7 @@
 .settings-storage-confirm-hint {
   margin: 0 !important;
   color: var(--faint) !important;
-  font-size: 10.5px !important;
+  font-size: 11px !important;
 }
 
 /* ---------- 更新检查（V0.6.1） ---------- */
@@ -347,14 +347,14 @@
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary-strong);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 500;
 }
 
 .settings-update-muted {
   margin: 0;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -369,7 +369,7 @@
 .settings-update-notes {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -377,13 +377,13 @@
 .settings-update-meta {
   margin: 2px 0 0;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .settings-update-error {
   margin: 0;
   color: var(--danger);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -403,7 +403,7 @@
   margin: 0;
   padding: 0 0 4px;
   color: var(--danger);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -459,7 +459,7 @@
 
 .settings-card-icon.is-theme {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .settings-theme-current {
@@ -468,7 +468,7 @@
   border-radius: 999px;
   background: var(--surface-sunken);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -531,7 +531,7 @@
 .theme-preset-main small {
   overflow: hidden;
   color: var(--faint);
-  font-size: 9px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -569,7 +569,7 @@
 .theme-custom-head p {
   margin: 0;
   color: var(--faint);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .theme-color-grid {
@@ -619,13 +619,13 @@
 
 .theme-color-text strong {
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .theme-color-text small {
   overflow: hidden;
   color: var(--faint);
-  font-size: 8.5px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -634,7 +634,7 @@
   display: none;
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 @media (max-width: 960px) {

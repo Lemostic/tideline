@@ -276,10 +276,7 @@ export function WorkbenchPage() {
                 看板列表
               </button>
             </div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={openNewBoard}>
-              <Icon name="plus" size={14} />
-              新建看板
-            </button>
+            {/* 新建看板由顶栏常驻,工具条不重复放同一个主操作 */}
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -436,7 +433,6 @@ export function WorkbenchPage() {
                       {stat.overdue > 0 ? (
                         <span className="is-danger">{stat.overdue} 个逾期</span>
                       ) : null}
-                      <span>更新于 {formatRelativeTime(board.updatedAt)}</span>
                     </div>
                     <div className="wb-board-bar">
                       <span style={{ width: `${rate}%` }} />

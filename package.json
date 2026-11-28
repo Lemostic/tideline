@@ -1,7 +1,7 @@
 {
   "name": "tideline",
   "private": true,
-  "version": "0.16.1",
+  "version": "0.17.0",
   "description": "潮线 tideline — 本地优先、开源免费的多视图看板工具",
   "type": "module",
   "scripts": {
@@ -15,7 +15,13 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@ant-design/icons": "^5.6.1",
+    "@formily/antd-v5": "^1.2.4",
+    "@formily/core": "^2.3.7",
+    "@formily/react": "^2.3.7",
     "@tauri-apps/api": "^2.0.0",
+    "antd": "^5.29.3",
+    "dayjs": "^1.11.23",
     "exceljs": "^4.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

@@ -1,6 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { App as AntdApp, ConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import { BrandMark } from '@/components/Icon';
+import { buildAntdTheme } from '@/lib/antdTheme';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { NewBoardModal } from '@/components/NewBoardModal';
 import { SearchDialog } from '@/components/SearchDialog';
@@ -40,6 +45,12 @@ export default function App() {
   const themeId = useSettingsStore((state) => state.themeId);
   const customTheme = useSettingsStore((state) => state.customTheme);
   const cardSize = useSettingsStore((state) => state.cardSize);
+  // antd 组件跟随同一套预设/自定义主题;主题变化时重建 ThemeConfig
+  const antdTheme = useMemo(() => buildAntdTheme(themeId, customTheme), [themeId, customTheme]);
+
+  useEffect(() => {
+    dayjs.locale('zh-cn');
+  }, []);
 
   useEffect(() => {
     void init();
@@ -81,52 +92,56 @@ export default function App() {
   }
 
   return (
-    <HashRouter>
-      <div className="app-shell">
-        <Sidebar />
-        <div className="app-main">
-          <TopBar />
-          {error ? (
-            <div className="app-error-bar">
-              <IconAlert />
-              <span>操作未完成：{error}</span>
-              <button onClick={clearError}>知道了</button>
+    <ConfigProvider theme={antdTheme} locale={zhCN}>
+      <AntdApp>
+        <HashRouter>
+          <div className="app-shell">
+            <Sidebar />
+            <div className="app-main">
+              <TopBar />
+              {error ? (
+                <div className="app-error-bar">
+                  <IconAlert />
+                  <span>操作未完成：{error}</span>
+                  <button onClick={clearError}>知道了</button>
+                </div>
+              ) : null}
+              <div className="app-content">
+                <Routes>
+                  <Route path="/" element={<WorkbenchPage />} />
+                  <Route path="/tasks" element={<MyTasksPage />} />
+                  <Route path="/inbox" element={<InboxPage />} />
+                  <Route path="/templates" element={<TemplatesPage />} />
+                  <Route path="/requirements" element={<RequirementPage />} />
+                  <Route path="/import" element={<ImportPage />} />
+                  <Route path="/trash" element={<TrashPage />} />
+                  <Route path="/data" element={<Navigate to="/settings?tab=data" replace />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  {/* 使用统计已下线（偏离看板工具定位）；保留路由重定向，旧链接不会 404 */}
+                  <Route path="/usage" element={<Navigate to="/" replace />} />
+                  <Route path="/board/:boardId" element={<BoardPage />} />
+                  <Route path="/board-sets" element={<BoardSetsPage />} />
+                  <Route path="/board-sets/:setId" element={<BoardSetDetailPage />} />
+                  <Route path="/goals" element={<GoalsPage />} />
+                  <Route path="/goals/:goalId" element={<GoalDetailPage />} />
+                  <Route path="/team" element={<TeamPage />} />
+                  <Route path="/team/:projectId" element={<ProjectDetailPage />} />
+                  <Route path="*" element={<WorkbenchPage />} />
+                </Routes>
+              </div>
             </div>
-          ) : null}
-          <div className="app-content">
-            <Routes>
-              <Route path="/" element={<WorkbenchPage />} />
-              <Route path="/tasks" element={<MyTasksPage />} />
-              <Route path="/inbox" element={<InboxPage />} />
-              <Route path="/templates" element={<TemplatesPage />} />
-              <Route path="/requirements" element={<RequirementPage />} />
-              <Route path="/import" element={<ImportPage />} />
-              <Route path="/trash" element={<TrashPage />} />
-              <Route path="/data" element={<Navigate to="/settings?tab=data" replace />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              {/* 使用统计已下线（偏离看板工具定位）；保留路由重定向，旧链接不会 404 */}
-              <Route path="/usage" element={<Navigate to="/" replace />} />
-              <Route path="/board/:boardId" element={<BoardPage />} />
-              <Route path="/board-sets" element={<BoardSetsPage />} />
-              <Route path="/board-sets/:setId" element={<BoardSetDetailPage />} />
-              <Route path="/goals" element={<GoalsPage />} />
-              <Route path="/goals/:goalId" element={<GoalDetailPage />} />
-              <Route path="/team" element={<TeamPage />} />
-              <Route path="/team/:projectId" element={<ProjectDetailPage />} />
-              <Route path="*" element={<WorkbenchPage />} />
-            </Routes>
+            <NewBoardModal />
+            <TaskDrawer />
+            <SearchDialog />
+            <ConfirmDialog />
+            <ToastStack />
+            <StartupRedirect />
+            <AutoUpdateCheck />
           </div>
-        </div>
-        <NewBoardModal />
-        <TaskDrawer />
-        <SearchDialog />
-        <ConfirmDialog />
-        <ToastStack />
-        <StartupRedirect />
-        <AutoUpdateCheck />
-      </div>
-    </HashRouter>
+        </HashRouter>
+      </AntdApp>
+    </ConfigProvider>
   );
 }
 

@@ -1,31 +1,31 @@
 /**
- * 顶部轻提示：操作结果的简短回执。
+ * 轻提示:antd message 承载。
  *
- * 只说发生了什么，不做推销。成功用主色，失败用危险色，默认是中性色。
+ * uiStore.notify 仍是唯一入口(2.6s 自动移除),ToastStack 把新 toast 转发给
+ * antd 的 message API 渲染,顶部居中的回执样式由 antd 主题统一。
  */
-import { Icon } from '@/components/Icon';
+import { App as AntdApp } from 'antd';
+import { useEffect, useRef } from 'react';
 import { useUiStore } from '@/store/uiStore';
 
 export function ToastStack() {
+  const { message } = AntdApp.useApp();
   const toasts = useUiStore((state) => state.toasts);
-  const dismissToast = useUiStore((state) => state.dismissToast);
+  const shown = useRef(new Set<number>());
 
-  if (toasts.length === 0) return null;
+  useEffect(() => {
+    for (const toast of toasts) {
+      if (shown.current.has(toast.id)) continue;
+      shown.current.add(toast.id);
+      const type =
+        toast.tone === 'success' ? 'success' : toast.tone === 'danger' ? 'error' : 'info';
+      message.open({ type, content: toast.message, duration: 2.6 });
+    }
+    // store 到期自动移除,这里同步清理已展示集合
+    for (const id of [...shown.current]) {
+      if (!toasts.some((item) => item.id === id)) shown.current.delete(id);
+    }
+  }, [toasts, message]);
 
-  return (
-    <div className="toast-stack" role="status" aria-live="polite">
-      {toasts.map((toast) => (
-        <button
-          key={toast.id}
-          type="button"
-          className={`toast toast-${toast.tone}`}
-          onClick={() => dismissToast(toast.id)}
-        >
-          {toast.tone === 'success' ? <Icon name="check" size={13} /> : null}
-          {toast.tone === 'danger' ? <Icon name="info" size={13} /> : null}
-          <span>{toast.message}</span>
-        </button>
-      ))}
-    </div>
-  );
+  return null;
 }

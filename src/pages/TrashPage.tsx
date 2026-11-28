@@ -157,7 +157,6 @@ export function TrashPage() {
         <EmptyState
           icon={<Icon name="trash" size={22} />}
           title="回收站是空的"
-          description="在看板或我的任务里删除的任务会先放到这里，可以随时恢复到原来的看板。"
           action={
             <button className="btn btn-ghost btn-sm" onClick={() => navigate('/tasks')}>
               <Icon name="check-circle" size={13} />
