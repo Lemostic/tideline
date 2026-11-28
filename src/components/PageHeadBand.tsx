@@ -35,7 +35,7 @@ export function PageHeadBand({
   return (
     <header className="page-head-band">
       <div className="page-head-top">
-        <div className="page-head-main">
+        <div className={`page-head-main${eyebrow ? '' : ' is-bare'}`}>
           {eyebrow ? <div className="page-eyebrow">{eyebrow}</div> : null}
           <h1 className="page-head-title">{title}</h1>
           {description ? <p className="page-head-sub">{description}</p> : null}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { PageHeadBand } from '@/components/PageHeadBand';
 import { BoardCard, NewBoardCard } from '@/features/home/BoardCard';
 import { DeleteBoardDialog, RenameBoardDialog } from '@/features/home/BoardDialogs';
 import { rootCards } from '@/lib/taskTree';
@@ -23,19 +24,21 @@ export function BoardsPage() {
 
   return (
     <div className="page boards-page">
-      <header className="boards-head">
-        <div>
-          <span className="boards-kicker">BOARD DECK</span>
-          <h1>看板</h1>
-          <p>
-            {snapshot.boards.length} 个看板 · {taskCards.length} 项任务 · 全部保存在本机
-          </p>
-        </div>
-        <button className="btn btn-primary btn-sm" onClick={openNewBoard}>
-          <Icon name="plus" size={14} />
-          新建看板
-        </button>
-      </header>
+      <PageHeadBand
+        eyebrow="看板"
+        title="全部看板"
+        description="每个看板是一种视角，切换视图和筛选都不会改动原始数据。"
+        readouts={[
+          { label: '看板', value: snapshot.boards.length },
+          { label: '任务', value: taskCards.length },
+        ]}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNewBoard}>
+            <Icon name="plus" size={14} />
+            新建看板
+          </button>
+        }
+      />
 
       <div className="boards-grid">
         {snapshot.boards.map((board) => (

@@ -277,24 +277,26 @@ export function BoardPage() {
         showDependencyLegend={view === 'board' && hasBoardDependencies}
         onOpenCustomFields={() => setCustomFieldsOpen(true)}
       />
-      <SavedViewsBar
-        views={savedViews}
-        activeViewId={activeViewId}
-        dirty={viewDirty}
-        onSelect={applySavedView}
-        onCreate={handleCreateView}
-        onRename={handleRenameView}
-        onDelete={handleDeleteView}
-      />
-      <BoardFilterBar
-        filters={filters}
-        onChange={setFilters}
-        cards={rootBoardCards}
-        fields={boardFields}
-        blockedCount={blockedCardIds.size}
-        visibleCount={visibleCards.length}
-        totalCount={rootBoardCards.length}
-      />
+      <div className="board-controls">
+        <SavedViewsBar
+          views={savedViews}
+          activeViewId={activeViewId}
+          dirty={viewDirty}
+          onSelect={applySavedView}
+          onCreate={handleCreateView}
+          onRename={handleRenameView}
+          onDelete={handleDeleteView}
+        />
+        <BoardFilterBar
+          filters={filters}
+          onChange={setFilters}
+          cards={rootBoardCards}
+          fields={boardFields}
+          blockedCount={blockedCardIds.size}
+          visibleCount={visibleCards.length}
+          totalCount={rootBoardCards.length}
+        />
+      </div>
       {view === 'board' ? (
         lists.length === 0 ? (
           <EmptyBoard boardId={board.id} />

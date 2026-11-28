@@ -77,8 +77,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 14px;
+  gap: 4px;
+  padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -124,11 +124,20 @@
   color: var(--faint);
 }
 
+/* 数值与副标题同一基线，省掉一整行高度 */
+.dash-kpi-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 .dash-kpi-value {
+  flex: 0 0 auto;
   color: var(--ink);
-  font-size: 27px;
+  font-size: 24px;
   font-weight: 720;
-  line-height: 1.1;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
@@ -141,6 +150,8 @@
 }
 
 .dash-kpi-sub {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--faint);
   font-size: 10.5px;
@@ -167,13 +178,13 @@
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 14px;
+  gap: 12px;
+  margin-top: 12px;
 }
 
 .dash-card {
   min-width: 0;
-  padding: 15px 16px;
+  padding: 14px 15px;
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -1042,23 +1053,26 @@
 .dash-pool-chart {
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   gap: 10px;
-  height: 214px;
+  height: 176px;
   padding: 0 2px;
   overflow-x: auto;
 }
 
 .dash-pool-chart.is-dense {
+  justify-content: flex-start;
   gap: 4px;
 }
 
 .dash-pool-col {
   display: flex;
-  flex: 1 0 44px;
+  flex: 1 1 44px;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   min-width: 44px;
+  max-width: 132px;
   height: 100%;
   padding: 0 2px;
   border: 0;

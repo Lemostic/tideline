@@ -523,9 +523,12 @@ export function BoardFilterBar({
         <span className="grow" />
       )}
 
-      <span className={`bf-count${active && visibleCount === 0 ? ' is-zero' : ''}`}>
-        {active ? `显示 ${visibleCount} / 共 ${totalCount}` : `共 ${totalCount} 个任务`}
-      </span>
+      {/* 没有筛选时计数与头部读数重复，只在筛选生效后显示命中数 */}
+      {active ? (
+        <span className={`bf-count${visibleCount === 0 ? ' is-zero' : ''}`}>
+          显示 {visibleCount} / 共 {totalCount}
+        </span>
+      ) : null}
 
       {active ? (
         <button

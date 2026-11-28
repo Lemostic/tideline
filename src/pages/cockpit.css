@@ -1,10 +1,12 @@
 /* 潮汐驾驶舱：态势区 + 检视器。材质沿用 glass.css 的三档玻璃令牌。 */
 
-.cockpit-page {
+/* .page 的 padding 简写在同权重下会覆盖这里，因此提高一级特异性。
+   16px + .page 的 4px = 20px，让眉标与 PageHeadBand 各页落在同一水平线。 */
+.page.cockpit-page {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-top: 6px;
+  padding-top: 16px;
   min-height: calc(100vh - var(--topbar-h) - 8px);
 }
 
@@ -13,7 +15,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  padding: 6px 4px 2px;
+  padding: 0 2px 2px;
 }
 
 .cockpit-eyebrow {

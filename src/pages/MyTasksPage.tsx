@@ -90,7 +90,7 @@ export function MyTasksPage() {
   return (
     <div className="page tasks-page">
       <PageHeadBand
-        eyebrow={todaySummary(now)}
+        eyebrow={`我的任务 · ${todaySummary(now)}`}
         title="我的任务"
         readouts={[
           { label: '显示中', value: visibleCount },

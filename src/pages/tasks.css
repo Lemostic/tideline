@@ -133,7 +133,7 @@
 .tasks-board {
   display: flex;
   flex: 1;
-  gap: 14px;
+  gap: 12px;
   min-height: 0;
   padding: 2px 2px 10px;
   overflow-x: auto;
@@ -142,11 +142,12 @@
   scroll-snap-type: x proximity;
 }
 
+/* 五个时间桶固定一行等分宽度；窄到 152px 以下才横向滚动 */
 .tasks-col {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-width: 200px;
+  min-width: 152px;
   min-height: 0;
   padding: 8px;
   border: 1px solid var(--line);
@@ -296,8 +297,9 @@
 
 .tasks-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
 }
 
