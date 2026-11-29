@@ -35,10 +35,10 @@ import {
   monthKey,
   OVERTIME_ABSENCE_REASON_MAX,
   overtimeAbsenceCountInMonth,
+  overtimeByMemberMonth,
   overtimeByMonth,
   overtimeHoursInMonth,
   overtimeHoursPerMonth,
-  overtimeStatusLabel,
   PERFORMANCE_CATEGORY_META,
   performanceByMonth,
   performanceCategoryLabel,
@@ -64,6 +64,7 @@ import {
   type LeaveCalendarDimension,
   type LeaveCalendarGrid,
   type LeaveHeatCell,
+  type OvertimeMonthGroup,
 } from '@/lib/team';
 import type {
   LeaveRecord,
@@ -151,6 +152,8 @@ export function ProjectDetailPage() {
   const [leaveAnchor, setLeaveAnchor] = useState(() => monthKey());
   /** 周末加班手风琴：成员卡片内的月份展开状态，默认只展开当前月 */
   const [overtimeOpenMonths, setOvertimeOpenMonths] = useState<Record<string, boolean>>({});
+  /** 周末加班视图：默认按月分组，可切换为按人员分组 */
+  const [overtimeGroup, setOvertimeGroup] = useState<'month' | 'member'>('month');
   const [roleOpen, setRoleOpen] = useState(false);
   const [roleEditing, setRoleEditing] = useState<ProjectRole | null>(null);
   const [metaOpen, setMetaOpen] = useState(false);
@@ -193,8 +196,13 @@ export function ProjectDetailPage() {
     [leave, leaveGrid.fromKey, leaveGrid.toKey],
   );
 
-  // 周末加班：按月折叠（不分人），月内按日期升序
+  // 周末加班：默认按月折叠（不分人），月内按日期升序
   const overtimeMonthGroups = useMemo(() => overtimeByMonth(overtime), [overtime]);
+  // 按人员视图：每人一张卡片，卡片内再按月折叠，按累计工时倒序
+  const overtimeMemberGroups = useMemo(
+    () => overtimeByMemberMonth(overtime, members),
+    [overtime, members],
+  );
 
   // 绩效按月分组（人员明细受 performanceRevealed 遮罩控制）
   const performanceMonthGroups = useMemo(() => performanceByMonth(performance), [performance]);
@@ -321,6 +329,175 @@ export function ProjectDetailPage() {
     if (!confirmed) return;
     await deleteProject(project.id).catch(() => undefined);
     navigate('/team');
+  };
+
+  /** 加班记录行：按月视图与按人员视图共用同一套操作；按人员视图下卡片头已有姓名，行内不再重复 */
+  const renderOvertimeRecord = (record: OvertimeRecord, showMember = true) => {
+    const member = memberById.get(record.memberId);
+    return (
+      <article
+        className={`team-record${record.status === 'done' ? ' is-done' : ''}${
+          record.status === 'absent' ? ' is-absent' : ''
+        }`}
+        key={record.id}
+      >
+        <div className="team-record-date">
+          <strong>{record.date.slice(5).replace('-', '/')}</strong>
+          <span className={isWeekend(record.date) ? 'is-weekend' : ''}>
+            {isWeekend(record.date) ? '周末' : '工作日'}
+          </span>
+        </div>
+        <div className="team-record-main">
+          <div className="team-record-title">
+            {showMember ? (
+              <span
+                className="team-role"
+                style={{
+                  backgroundColor: `${roleColor(roles, member?.roleId ?? '')}18`,
+                  color: roleColor(roles, member?.roleId ?? ''),
+                }}
+              >
+                {member?.name ?? '已删除成员'}
+              </span>
+            ) : null}
+            {record.status === 'absent' ? <span className="team-ot-flag">工时未计入</span> : null}
+          </div>
+          <div className="team-record-meta">
+            <span>
+              {record.status === 'done' ? `${record.hours} 小时` : `排班 ${record.hours} 小时`}
+            </span>
+            {record.note ? <span>{record.note}</span> : null}
+          </div>
+          {record.status === 'absent' ? (
+            <div className="team-record-reason">
+              <span className="team-record-reason-label">未出勤原因</span>
+              <span className="team-record-reason-text">
+                {record.absenceReason || '未填写原因'}
+              </span>
+            </div>
+          ) : null}
+        </div>
+        <div className="team-record-actions">
+          <div className="ot-state-switch" role="group" aria-label="出勤状态">
+            {(
+              [
+                { key: 'planned', label: '排班' },
+                { key: 'done', label: '已出勤' },
+                { key: 'absent', label: '未出勤' },
+              ] as Array<{ key: OvertimeStatus; label: string }>
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`ot-state-btn status-${item.key}${
+                  record.status === item.key ? ' is-active' : ''
+                }`}
+                aria-pressed={record.status === item.key}
+                title={
+                  item.key === 'absent'
+                    ? record.status === 'absent'
+                      ? '修改未出勤原因'
+                      : '标记未出勤并填写原因'
+                    : item.label
+                }
+                onClick={() => {
+                  if (item.key === 'absent') {
+                    // 未出勤必须带原因：首次标记弹窗填写，已标记则改原因
+                    setOvertimeAbsence(record);
+                    return;
+                  }
+                  if (record.status === item.key) return;
+                  void updateOvertime(record.id, { status: item.key }).catch(() => undefined);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="team-record-tools">
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label="编辑加班记录"
+              onClick={() => {
+                setOvertimeEditing(record);
+                setOvertimeOpen(true);
+              }}
+            >
+              <Icon name="pencil" size={13} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label="删除加班记录"
+              onClick={() => {
+                void requestConfirm({
+                  title: '删除这条加班记录',
+                  description: '这条记录会从项目统计中移除。',
+                  confirmLabel: '删除记录',
+                  tone: 'danger',
+                }).then((confirmed) => {
+                  if (!confirmed) return;
+                  void deleteOvertime(record.id).catch(() => undefined);
+                });
+              }}
+            >
+              <Icon name="trash" size={13} />
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  /** 加班月份手风琴：按月视图与按人员视图共用同一套月份头与记录行 */
+  const renderOvertimeMonth = (
+    monthGroup: OvertimeMonthGroup,
+    openKey: string,
+    defaultOpen: boolean,
+    showMember = true,
+  ) => {
+    const isOpen = overtimeOpenMonths[openKey] ?? defaultOpen;
+    return (
+      <section className={`overtime-month${isOpen ? ' is-open' : ''}`} key={openKey}>
+        <button
+          type="button"
+          className="overtime-month-toggle"
+          aria-expanded={isOpen}
+          onClick={() =>
+            setOvertimeOpenMonths((current) => ({
+              ...current,
+              [openKey]: !isOpen,
+            }))
+          }
+        >
+          <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} />
+          <span className="overtime-month-name">
+            {monthGroup.month === month
+              ? `${formatMonthCN(monthGroup.month)}（本月）`
+              : formatMonthCN(monthGroup.month)}
+          </span>
+          <span className="overtime-month-stats">
+            <span className="overtime-month-stat is-done">
+              已出勤 {monthGroup.doneCount} 条 · {monthGroup.doneHours}h
+            </span>
+            {monthGroup.absentCount > 0 ? (
+              <span className="overtime-month-stat is-absent">
+                未出勤 {monthGroup.absentCount} 条
+              </span>
+            ) : null}
+            {monthGroup.plannedCount > 0 ? (
+              <span className="overtime-month-stat">排班 {monthGroup.plannedCount} 条</span>
+            ) : null}
+          </span>
+        </button>
+        {isOpen ? (
+          <div className="team-records">
+            {monthGroup.records.map((record) => renderOvertimeRecord(record, showMember))}
+          </div>
+        ) : null}
+      </section>
+    );
   };
 
   return (
@@ -1055,175 +1232,102 @@ export function ProjectDetailPage() {
               />
             </div>
           ) : (
-            <div className="overtime-months overtime-months-flat">
-              <p className="overtime-cards-hint">
-                按月份折叠；当前月默认展开，点击月份标题可展开 / 收起历史月份。
-              </p>
-              {overtimeMonthGroups.map((monthGroup) => {
-                const openKey = monthGroup.month;
-                const isOpen = overtimeOpenMonths[openKey] ?? monthGroup.month === month;
-                return (
-                  <section
-                    className={`overtime-month${isOpen ? ' is-open' : ''}`}
-                    key={monthGroup.month}
-                  >
+            <>
+              <div className="overtime-toolbar">
+                <div className="overtime-view-toggle" role="tablist" aria-label="加班记录分组方式">
+                  {(
+                    [
+                      { key: 'month', label: '按月' },
+                      { key: 'member', label: '按人员' },
+                    ] as Array<{ key: 'month' | 'member'; label: string }>
+                  ).map((item) => (
                     <button
+                      key={item.key}
                       type="button"
-                      className="overtime-month-toggle"
-                      aria-expanded={isOpen}
-                      onClick={() =>
-                        setOvertimeOpenMonths((current) => ({
-                          ...current,
-                          [openKey]: !isOpen,
-                        }))
-                      }
+                      role="tab"
+                      aria-selected={overtimeGroup === item.key}
+                      className={`overtime-view-btn${overtimeGroup === item.key ? ' is-active' : ''}`}
+                      onClick={() => setOvertimeGroup(item.key)}
                     >
-                      <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} />
-                      <span className="overtime-month-name">
-                        {monthGroup.month === month
-                          ? `${formatMonthCN(monthGroup.month)}（本月）`
-                          : formatMonthCN(monthGroup.month)}
-                      </span>
-                      <span className="overtime-month-stats">
-                        <span className="overtime-month-stat is-done">
-                          已出勤 {monthGroup.doneCount} 条 · {monthGroup.doneHours}h
-                        </span>
-                        {monthGroup.absentCount > 0 ? (
-                          <span className="overtime-month-stat is-absent">
-                            未出勤 {monthGroup.absentCount} 条
-                          </span>
-                        ) : null}
-                        {monthGroup.plannedCount > 0 ? (
-                          <span className="overtime-month-stat">
-                            排班 {monthGroup.plannedCount} 条
-                          </span>
-                        ) : null}
-                      </span>
+                      {item.label}
                     </button>
-                    {isOpen ? (
-                      <div className="team-records">
-                        {monthGroup.records.map((record) => {
-                          const member = memberById.get(record.memberId);
-                          return (
-                            <article
-                              className={`team-record${record.status === 'done' ? ' is-done' : ''}${
-                                record.status === 'absent' ? ' is-absent' : ''
-                              }`}
-                              key={record.id}
+                  ))}
+                </div>
+                <p className="overtime-cards-hint">
+                  {overtimeGroup === 'month'
+                    ? '按月份折叠；当前月默认展开，点击月份标题可展开 / 收起历史月份。'
+                    : '按累计工时从高到低排列；每人卡片内再按月折叠。'}
+                </p>
+              </div>
+              {overtimeGroup === 'month' ? (
+                <div className="overtime-months overtime-months-flat">
+                  {overtimeMonthGroups.map((monthGroup) =>
+                    renderOvertimeMonth(monthGroup, monthGroup.month, monthGroup.month === month),
+                  )}
+                </div>
+              ) : (
+                <div className="overtime-cards">
+                  {overtimeMemberGroups.map((group) => {
+                    // 本月有记录的展开本月，否则展开该成员最近的月份
+                    const fallbackOpenMonth = group.months.some((item) => item.month === month)
+                      ? null
+                      : group.months[0]?.month;
+                    return (
+                      <section className="overtime-card" key={group.member.id}>
+                        <header className="overtime-card-head">
+                          <div className="overtime-card-title">
+                            <span
+                              className="team-role"
+                              style={{
+                                backgroundColor: `${roleColor(roles, group.member.roleId)}18`,
+                                color: roleColor(roles, group.member.roleId),
+                              }}
                             >
-                              <div className="team-record-date">
-                                <strong>{record.date.slice(5).replace('-', '/')}</strong>
-                                <span className={isWeekend(record.date) ? 'is-weekend' : ''}>
-                                  {isWeekend(record.date) ? '周末' : '工作日'}
-                                </span>
+                              {group.member.name}
+                            </span>
+                            <span className="overtime-card-sub">
+                              {roleName(roles, group.member.roleId)} · {group.months.length} 个月
+                            </span>
+                          </div>
+                          <div className="overtime-card-stats">
+                            <div className="overtime-card-stat is-done">
+                              <strong>{group.doneHours}h</strong>
+                              <span>累计已出勤</span>
+                            </div>
+                            <div className="overtime-card-stat">
+                              <strong>{group.recordCount}</strong>
+                              <span>记录</span>
+                            </div>
+                            {group.plannedCount > 0 ? (
+                              <div className="overtime-card-stat">
+                                <strong>{group.plannedCount}</strong>
+                                <span>待出勤</span>
                               </div>
-                              <div className="team-record-main">
-                                <div className="team-record-title">
-                                  <span
-                                    className="team-role"
-                                    style={{
-                                      backgroundColor: `${roleColor(roles, member?.roleId ?? '')}18`,
-                                      color: roleColor(roles, member?.roleId ?? ''),
-                                    }}
-                                  >
-                                    {member?.name ?? '已删除成员'}
-                                  </span>
-                                  <span className={`team-ot-status status-${record.status}`}>
-                                    {overtimeStatusLabel(record.status)}
-                                  </span>
-                                  {record.status === 'absent' ? (
-                                    <span className="team-ot-flag">工时未计入</span>
-                                  ) : null}
-                                </div>
-                                <div className="team-record-meta">
-                                  <span>
-                                    {record.status === 'done'
-                                      ? `${record.hours} 小时`
-                                      : `排班 ${record.hours} 小时`}
-                                  </span>
-                                  {record.note ? <span>{record.note}</span> : null}
-                                </div>
-                                {record.status === 'absent' ? (
-                                  <div className="team-record-reason">
-                                    <span className="team-record-reason-label">未出勤原因</span>
-                                    <span className="team-record-reason-text">
-                                      {record.absenceReason || '未填写原因'}
-                                    </span>
-                                  </div>
-                                ) : null}
+                            ) : null}
+                            {group.absentCount > 0 ? (
+                              <div className="overtime-card-stat is-absent">
+                                <strong>{group.absentCount}</strong>
+                                <span>未出勤</span>
                               </div>
-                              <div className="team-record-actions">
-                                {record.status === 'done' ? (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() =>
-                                      void updateOvertime(record.id, {
-                                        status: 'planned',
-                                      }).catch(() => undefined)
-                                    }
-                                  >
-                                    改回排班
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() =>
-                                      void updateOvertime(record.id, {
-                                        status: 'done',
-                                      }).catch(() => undefined)
-                                    }
-                                  >
-                                    标记已出勤
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => setOvertimeAbsence(record)}
-                                >
-                                  {record.status === 'absent' ? '修改原因' : '标记未出勤'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-icon"
-                                  aria-label="编辑加班记录"
-                                  onClick={() => {
-                                    setOvertimeEditing(record);
-                                    setOvertimeOpen(true);
-                                  }}
-                                >
-                                  <Icon name="pencil" size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-icon"
-                                  aria-label="删除加班记录"
-                                  onClick={() => {
-                                    void requestConfirm({
-                                      title: '删除这条加班记录',
-                                      description: '这条记录会从项目统计中移除。',
-                                      confirmLabel: '删除记录',
-                                      tone: 'danger',
-                                    }).then((confirmed) => {
-                                      if (!confirmed) return;
-                                      void deleteOvertime(record.id).catch(() => undefined);
-                                    });
-                                  }}
-                                >
-                                  <Icon name="trash" size={13} />
-                                </button>
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                  </section>
-                );
-              })}
-            </div>
+                            ) : null}
+                          </div>
+                        </header>
+                        <div className="overtime-months">
+                          {group.months.map((monthGroup) =>
+                            renderOvertimeMonth(
+                              monthGroup,
+                              `${group.member.id}:${monthGroup.month}`,
+                              monthGroup.month === month || monthGroup.month === fallbackOpenMonth,
+                              false,
+                            ),
+                          )}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
       ) : null}

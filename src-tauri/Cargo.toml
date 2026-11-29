@@ -1,6 +1,6 @@
 [package]
 name = "tideline"
-version = "0.18.0"
+version = "0.19.0"
 description = "潮线 tideline — 本地优先的看板工具"
 authors = ["tideline"]
 edition = "2021"
@@ -20,5 +20,16 @@ serde_json = "1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 rfd = { version = "0.16", default-features = false }
 base64 = "0.22"
-winreg = "0.56"
 tauri-plugin-notification = "2.4.0"
+
+# winreg 是 Windows 注册表访问库，非 Windows 平台会直接编译失败。
+# 代码里所有调用点都在 `#[cfg(target_os = "windows")]` 之下，故按平台隔离。
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.56"
+
+# Linux 的原生文件对话框后端：rfd 在非 Windows / macOS 平台必须显式选择
+# `gtk3` 或 `xdg-portal`（二者互斥），否则其构建脚本会直接报错。
+# 这里选 gtk3 —— 不依赖异步运行时，也不要求桌面门户服务在线。
+# Windows / macOS 走各自的系统原生实现，不需要这个 feature，故按平台隔离。
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { version = "0.16", default-features = false, features = ["gtk3"] }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=潮线 tideline
+Comment=潮线 tideline — 本地优先的看板工具
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Utility;ProjectManagement;Development;
+StartupWMClass={{exec}}

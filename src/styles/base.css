@@ -1744,3 +1744,28 @@ ol {
     display: none;
   }
 }
+
+/* ---------- 桌面端原生行为 ----------
+   这是一个桌面应用，不该有网页那套「拖一片文字选中」的行为。
+
+   1. 全局禁止文本选中，只在真正可以编辑的控件里放行（输入框、文本域、可编辑区域）。
+      antd 的 Input / TextArea / Select / DatePicker 底层都是原生 input、textarea，
+      用标签选择器即可全覆盖。
+   2. 这里用 !important，是为了压住浏览器默认样式与第三方组件里的 user-select，
+      否则个别控件会重新把文本选中打开。
+
+   右键菜单不在这里处理，由 src/lib/desktopBehavior.ts 在文档级拦截 contextmenu。 */
+body,
+body * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none;
+}
+
+body input,
+body textarea,
+body [contenteditable='true'],
+body [contenteditable=''] {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}

@@ -7,7 +7,7 @@
 
 .team-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 11px;
 }
 
@@ -184,7 +184,6 @@
 
 .team-role,
 .team-status,
-.team-ot-status,
 .team-performance-category {
   padding: 1px 6px;
   border-radius: 4px;
@@ -222,21 +221,6 @@
 .team-status.status-released {
   background: var(--surface-sunken);
   color: var(--faint);
-}
-
-.team-ot-status.status-planned {
-  background: var(--accent-wash);
-  color: var(--accent-ink);
-}
-
-.team-ot-status.status-done {
-  background: var(--primary-wash);
-  color: var(--primary-strong);
-}
-
-.team-ot-status.status-absent {
-  background: var(--danger-soft);
-  color: var(--danger-ink);
 }
 
 .team-ot-flag {
@@ -350,10 +334,67 @@
 .team-record-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 3px;
+  gap: 8px;
   flex: 0 0 auto;
+}
+
+/* 行内状态切换：分段控件，固定宽度让每行的图标列对齐 */
+.ot-state-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.ot-state-btn {
+  min-width: 62px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.ot-state-btn:hover:not(.is-active) {
+  background: var(--surface-hover);
+  color: var(--ink-2);
+}
+
+.ot-state-btn.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.ot-state-btn.is-active.status-planned {
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+}
+
+.ot-state-btn.is-active.status-done {
+  background: var(--primary-wash);
+  color: var(--primary-strong);
+}
+
+.ot-state-btn.is-active.status-absent {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* 图标按钮组：与状态切换之间留一道分隔，视觉上分成两段 */
+.team-record-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
 }
 
 .team-record-reason {
@@ -1242,15 +1283,19 @@
 
 .project-card.project-row {
   display: grid;
-  grid-template-columns: minmax(260px, 1.45fr) minmax(360px, 1fr) auto;
+  grid-template-columns: minmax(240px, 1.35fr) minmax(460px, 1.25fr) auto;
+  grid-template-areas:
+    'main stats actions'
+    'bar  bar   bar';
   align-items: center;
-  gap: 20px;
+  gap: 14px 20px;
   min-height: 96px;
   padding: 14px 16px 14px 18px;
   cursor: pointer;
 }
 
 .project-row-main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1281,9 +1326,10 @@
 }
 
 .project-row-stats {
+  grid-area: stats;
   display: grid;
-  grid-template-columns: repeat(4, minmax(62px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(6, minmax(52px, 1fr));
+  gap: 10px;
   padding: 2px 16px;
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
@@ -1321,6 +1367,7 @@
 }
 
 .project-row-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1333,47 +1380,243 @@
   font-size: 11px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .project-card.project-row {
     grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'main   actions'
+      'stats  stats'
+      'bar    bar';
     gap: 12px 18px;
   }
 
   .project-row-stats {
-    grid-column: 1 / -1;
-    grid-row: 2;
     padding: 9px 4px 0;
     border-top: 1px solid var(--line);
     border-right: 0;
     border-left: 0;
-  }
-
-  .project-row-actions {
-    grid-column: 2;
-    grid-row: 1;
   }
 }
 
 @media (max-width: 700px) {
   .project-card.project-row {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      'main'
+      'stats'
+      'bar'
+      'actions';
     gap: 10px;
   }
 
   .project-row-stats {
-    grid-column: 1;
-    grid-row: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 10px;
   }
 
   .project-row-actions {
-    grid-column: 1;
-    grid-row: 3;
     justify-content: flex-start;
     padding-left: 15px;
   }
 
   .project-row .project-card-top h2 {
     font-size: 14px;
+  }
+}
+
+/* ===== 项目空间 V0.19.0：口径切换 / 概览图表 / 工具条 / 角色构成 ===== */
+
+/* 顶部「累计至今 / 本月」口径切换 */
+.teams-scope {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.teams-scope-btn {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.teams-scope-btn.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+/* 跨项目对比图表 */
+.teams-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+
+/* 图表卡等高成一行，内容不足时下方留白而不是把行撑歪 */
+.teams-charts .chart-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 工具条 */
+.teams-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.teams-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 210px;
+  padding: 0 10px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--faint);
+}
+
+.teams-search:focus-within {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.teams-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.teams-search input::placeholder {
+  color: var(--faint);
+}
+
+.teams-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.teams-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.teams-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition), color var(--transition);
+}
+
+.teams-filter:hover {
+  background: var(--surface-hover);
+  color: var(--ink-2);
+}
+
+.teams-filter span {
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.teams-filter.is-active {
+  border-color: var(--line);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.teams-filter.is-active span {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.teams-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--faint);
+}
+
+.teams-sort-select {
+  min-width: 104px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.teams-sort-caret {
+  pointer-events: none;
+}
+
+/* 停滞徽章 */
+.project-idle-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 项目行角色构成条：只在主列下方铺一条细窄的色带 */
+.project-role-bar {
+  grid-area: bar;
+  display: flex;
+  width: min(280px, 100%);
+  height: 4px;
+  margin-left: 15px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+}
+
+.project-role-bar span {
+  min-width: 3px;
+}
+
+.project-row-stats strong.is-danger {
+  color: var(--danger);
+}
+
+@media (max-width: 1080px) {
+  .teams-charts {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1386,6 +1629,48 @@
 }
 
 .overtime-cards-hint {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.overtime-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.overtime-toolbar .overtime-cards-hint {
+  margin: 0;
+}
+
+.overtime-view-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.overtime-view-btn {
+  padding: 3px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overtime-view-btn.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.overtime-card-sub {
   color: var(--faint);
   font-size: 11px;
 }

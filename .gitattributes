@@ -1,0 +1,3 @@
+# .desktop 文件必须保持 LF：CRLF 会让 desktop-file-validate 报错，
+# 部分启动器也会解析失败。全局 core.autocrlf=true 会把它们转成 CRLF，故在此固定。
+*.desktop text eol=lf
