@@ -283,6 +283,33 @@
   background: rgba(217, 83, 74, 0.07);
 }
 
+/* 勾选中的记录：底色让位于主色，左侧一道主色条标出 */
+.team-record.is-selected,
+.team-record.is-selected:hover {
+  background: var(--primary-wash);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+/* 行首多选位：常驻占位所以悬停时不位移，悬停 / 勾上 / 键盘聚焦才显形。
+   与右侧内容的间距交给所在容器的 gap，三处（行 / 月份头 / 卡头）统一 12px 才能对齐 */
+.ot-select {
+  display: inline-flex;
+  width: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--dur-state) var(--ease);
+}
+
+.team-record:hover .ot-select,
+.overtime-month-head:hover .ot-select,
+.overtime-card-head:hover .ot-select,
+.ot-select.is-on,
+.ot-select:focus-within,
+.is-selecting .ot-select {
+  opacity: 1;
+}
+
 .team-record-date {
   display: flex;
   width: 66px;
@@ -1688,8 +1715,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 11px 14px;
+  gap: 10px 12px;
+  padding: 11px 14px 11px 24px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-muted);
 }
@@ -1755,17 +1782,37 @@
   border-bottom: 0;
 }
 
+/* 月份头 = 多选位 + 折叠按钮：多选位与下方记录行的多选位对齐 */
+.overtime-month-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 24px;
+}
+
+.overtime-month-head:hover {
+  background: var(--surface-hover);
+}
+
 .overtime-month-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 9px 14px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 14px 9px 0;
   border: 0;
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
   text-align: left;
+}
+
+/* 行内状态按钮与折叠按钮：按下即缩，松手回弹，反馈落在 pointer-down 上 */
+.ot-state-btn:active:not(:disabled),
+.overtime-month-toggle:active,
+.overtime-view-btn:active {
+  transform: scale(0.96);
 }
 
 .overtime-month-toggle:hover {
@@ -1813,6 +1860,318 @@
     margin-left: 0;
     width: 100%;
   }
+}
+
+/* ===== 周末加班：批量添加与多选 ===== */
+.overtime-toolbar .ant-checkbox-wrapper {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 悬浮批量操作条：一层轻玻璃浮在内容之上，进出走同一条位移路径 */
+.ot-bulk-bar {
+  position: fixed;
+  z-index: 54;
+  left: calc(50% + var(--sidebar-w) / 2);
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - var(--sidebar-w) - 44px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--glass-border, var(--line-strong));
+  border-radius: 999px;
+  background: var(--glass-float, var(--surface));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim, transparent),
+    0 12px 32px var(--lg-shade, var(--shadow-lg));
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  filter: blur(6px);
+  transform: translate(-50%, 14px) scale(0.96);
+  transition:
+    opacity var(--dur-enter) var(--ease),
+    transform var(--dur-enter) var(--ease),
+    filter var(--dur-enter) var(--ease),
+    visibility 0s linear var(--dur-enter);
+}
+
+.ot-bulk-bar.is-on {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  filter: blur(0);
+  transform: translate(-50%, 0) scale(1);
+  transition:
+    opacity var(--dur-enter) var(--ease),
+    transform var(--dur-enter) var(--ease),
+    filter var(--dur-enter) var(--ease),
+    visibility 0s;
+}
+
+/* 操作条出现时给页面补一段底部留白，最后几行才能滚到条上方 */
+.project-detail.is-ot-selecting {
+  padding-bottom: 112px;
+}
+
+.ot-bulk-count {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ot-bulk-count strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-bulk-breakdown {
+  padding-right: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ot-bulk-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-strong);
+}
+
+/* 玻璃条上的按钮用实心药丸：颜色落在实底上，不在半透明前景里叠色 */
+.ot-bulk-btn {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition),
+    opacity var(--transition),
+    transform 90ms var(--ease);
+}
+
+.ot-bulk-btn.status-planned {
+  color: var(--accent-ink);
+}
+
+.ot-bulk-btn.status-done {
+  color: var(--primary-strong);
+}
+
+.ot-bulk-btn.status-absent {
+  color: var(--danger-ink);
+}
+
+.ot-bulk-btn.is-danger {
+  background: transparent;
+  color: var(--danger-ink);
+}
+
+.ot-bulk-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.ot-bulk-btn.status-planned:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.ot-bulk-btn.status-done:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.ot-bulk-btn.status-absent:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.ot-bulk-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.ot-bulk-btn:disabled,
+.ot-bulk-close:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ot-bulk-close {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition),
+    transform 90ms var(--ease);
+}
+
+.ot-bulk-close:hover:not(:disabled) {
+  background: var(--hover-wash);
+  color: var(--ink);
+}
+
+.ot-bulk-close:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+@media (max-width: 980px) {
+  .ot-bulk-breakdown {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ot-bulk-bar {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* 批量添加弹窗：最近周末一键选中 */
+.ot-quick-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ot-chip {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    border-color var(--transition),
+    color var(--transition),
+    transform 90ms var(--ease);
+}
+
+.ot-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.ot-chip:active {
+  transform: scale(0.95);
+}
+
+.ot-chip.is-on {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+/* 日历面板里的周末 */
+.ot-picker-weekend {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* 成员多选：按角色分组，勾角色名整组选 */
+.ot-members-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ot-members-count {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.ot-member-picker {
+  display: flex;
+  max-height: 196px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  overflow-y: auto;
+}
+
+.ot-member-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ot-member-role {
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ot-member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 4px 10px;
+}
+
+.ot-member-grid .ant-checkbox-wrapper {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.ot-member-released {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+/* 条数预览与重复排班提示 */
+.ot-batch-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.ot-batch-preview svg {
+  margin-top: 2.5px;
+  flex: 0 0 auto;
+}
+
+.ot-batch-preview.is-warn {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 /* ===== 请假记录（V0.16.0 / V0.16.1 改为纯记录口径） ===== */

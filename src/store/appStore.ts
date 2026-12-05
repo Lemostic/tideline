@@ -41,6 +41,7 @@ import type {
   NewCustomFieldInput,
   NewGoalInput,
   NewLeaveInput,
+  NewOvertimeBatchInput,
   NewOvertimeInput,
   NewPerformanceInput,
   NewProjectInput,
@@ -51,6 +52,7 @@ import type {
   NewTenureInput,
   OvertimePatch,
   OvertimeRecord,
+  OvertimeStatusBatchInput,
   PerformancePatch,
   PerformanceRecord,
   Project,
@@ -142,6 +144,11 @@ export interface AppState {
   createOvertime: (input: NewOvertimeInput) => Promise<OvertimeRecord>;
   updateOvertime: (id: string, patch: OvertimePatch) => Promise<void>;
   deleteOvertime: (id: string) => Promise<void>;
+  /** 批量创建（成员 × 日期），整批全有或全无 */
+  createOvertimeBatch: (input: NewOvertimeBatchInput) => Promise<OvertimeRecord[]>;
+  /** 批量切换出勤状态，返回真正改动过的记录 */
+  updateOvertimeStatusBatch: (input: OvertimeStatusBatchInput) => Promise<OvertimeRecord[]>;
+  deleteOvertimeBatch: (ids: string[]) => Promise<void>;
   createPerformance: (input: NewPerformanceInput) => Promise<PerformanceRecord>;
   updatePerformance: (id: string, patch: PerformancePatch) => Promise<void>;
   deletePerformance: (id: string) => Promise<void>;
@@ -575,6 +582,56 @@ export const useAppStore = create<AppState>((set, get) => {
           snapshot: {
             ...state.snapshot,
             overtimeRecords: state.snapshot.overtimeRecords.filter((item) => item.id !== id),
+          },
+        }));
+      } catch (error) {
+        fail(error);
+      }
+    },
+
+    createOvertimeBatch: async (input) => {
+      try {
+        const records = await api.createOvertimeBatch(input);
+        set((state) => ({
+          snapshot: {
+            ...state.snapshot,
+            overtimeRecords: [...records, ...state.snapshot.overtimeRecords],
+          },
+        }));
+        return records;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+
+    updateOvertimeStatusBatch: async (input) => {
+      try {
+        const changed = await api.updateOvertimeStatusBatch(input);
+        const byId = new Map(changed.map((record) => [record.id, record]));
+        set((state) => ({
+          snapshot: {
+            ...state.snapshot,
+            overtimeRecords: state.snapshot.overtimeRecords.map(
+              (item) => byId.get(item.id) ?? item,
+            ),
+          },
+        }));
+        return changed;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+
+    deleteOvertimeBatch: async (ids) => {
+      try {
+        await api.deleteOvertimeBatch({ ids });
+        const removed = new Set(ids);
+        set((state) => ({
+          snapshot: {
+            ...state.snapshot,
+            overtimeRecords: state.snapshot.overtimeRecords.filter(
+              (item) => !removed.has(item.id),
+            ),
           },
         }));
       } catch (error) {

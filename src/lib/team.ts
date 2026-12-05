@@ -12,9 +12,11 @@ import type {
   TeamMember,
 } from './types';
 import {
+  addDaysKey,
   diffDays,
   endOfWeek,
   formatMonthDay,
+  formatWeekday,
   parseDateKey,
   startOfWeek,
   toDateKey,
@@ -104,6 +106,115 @@ export function validateOvertimeAbsenceReason(
 /** 写库前归一：未出勤保留 trim 后的原因，其它状态一律清空，避免残留脏字段。 */
 export function normalizeOvertimeAbsenceReason(status: OvertimeStatus, reason: string): string {
   return status === 'absent' ? reason.trim() : '';
+}
+
+/** 周末快捷日期：从今天（含）起往后数的最近几个周末日，用于一键选中。 */
+export interface WeekendQuickDate {
+  /** YYYY-MM-DD */
+  date: string;
+  /** 今天 / 明天 / 本周六 / 下周日，再往后的写成「12月12日 周六」 */
+  label: string;
+  /** label 是否是相对说法；为 true 时界面再补上具体日期 */
+  relative: boolean;
+}
+
+/**
+ * 取最近几个周末日（周六、周日），从今天起算、今天本身是周末也算在内。
+ * 「本周 / 下周」按 weekStartsOn 判定，与设置里的周起始日一致。
+ */
+export function upcomingWeekendDays(
+  today = todayKeyLocal(),
+  weekStartsOn: WeekStart = 1,
+  count = 4,
+): WeekendQuickDate[] {
+  const cursor = parseDateKey(today) ?? new Date();
+  const weekOf = (key: string) =>
+    toDateKey(startOfWeek(parseDateKey(key) ?? cursor, weekStartsOn));
+  const thisWeek = weekOf(today);
+  const nextWeek = addDaysKey(thisWeek, 7);
+  const tomorrow = addDaysKey(today, 1);
+  const result: WeekendQuickDate[] = [];
+  // 最多往后扫三周，避免异常入参下死循环
+  for (let step = 0; step < 21 && result.length < count; step += 1) {
+    const date = toDateKey(cursor);
+    if (isWeekend(date)) {
+      const weekday = formatWeekday(date);
+      const week = weekOf(date);
+      if (date === today) {
+        result.push({ date, label: '今天', relative: true });
+      } else if (date === tomorrow) {
+        result.push({ date, label: '明天', relative: true });
+      } else if (week === thisWeek || week === nextWeek) {
+        result.push({ date, label: `${week === thisWeek ? '本' : '下'}${weekday}`, relative: true });
+      } else {
+        result.push({ date, label: `${formatMonthDay(date)} ${weekday}`, relative: false });
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return result;
+}
+
+/** 批量添加将生成的记录条数：成员 × 日期，重复项只算一次。 */
+export function overtimeBatchCount(
+  memberIds: readonly string[],
+  dates: readonly string[],
+): number {
+  const days = new Set(dates.map((date) => date.trim()).filter(Boolean));
+  return new Set(memberIds).size * days.size;
+}
+
+/** 在所选日期里已经有加班记录的成员（按 memberIds 的顺序），批量添加时提示重复排班。 */
+export function overtimeMembersAlreadyScheduled(
+  records: OvertimeRecord[],
+  memberIds: readonly string[],
+  dates: readonly string[],
+): string[] {
+  const members = new Set(memberIds);
+  const days = new Set(dates.map((date) => date.trim()).filter(Boolean));
+  const hit = new Set<string>();
+  for (const record of records) {
+    if (members.has(record.memberId) && days.has(record.date)) hit.add(record.memberId);
+  }
+  return [...members].filter((memberId) => hit.has(memberId));
+}
+
+/** 批量切换状态时会被改动（状态或原因不同）的记录，用来决定按钮是否可用、要不要确认。 */
+export function overtimeRecordsAffectedByStatus(
+  records: OvertimeRecord[],
+  status: OvertimeStatus,
+  reason = '',
+): OvertimeRecord[] {
+  return records.filter((record) => record.status !== status || record.absenceReason !== reason);
+}
+
+export type SelectionState = 'none' | 'some' | 'all';
+
+/** 一组记录的选中态：未选 / 部分 / 全选。 */
+export function groupSelectionState(
+  selected: ReadonlySet<string>,
+  ids: readonly string[],
+): SelectionState {
+  if (ids.length === 0) return 'none';
+  let hit = 0;
+  for (const id of ids) {
+    if (selected.has(id)) hit += 1;
+  }
+  return hit === 0 ? 'none' : hit === ids.length ? 'all' : 'some';
+}
+
+/** 切换一整组记录的选中状态：已全选则整组取消，否则整组选中。 */
+export function toggleGroupSelection(
+  selected: ReadonlySet<string>,
+  ids: readonly string[],
+): Set<string> {
+  const next = new Set(selected);
+  if (groupSelectionState(selected, ids) === 'all') {
+    for (const id of ids) next.delete(id);
+  } else {
+    for (const id of ids) next.add(id);
+  }
+  return next;
 }
 
 /** 全部「已出勤」记录的工时合计（排班与未出勤不计入）。 */

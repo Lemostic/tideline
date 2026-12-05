@@ -1799,7 +1799,7 @@ pub fn get_overtime_records(conn: &Connection) -> DbResult<Vec<OvertimeRecord>> 
     )
 }
 
-fn get_overtime(conn: &Connection, id: &str) -> DbResult<OvertimeRecord> {
+fn find_overtime(conn: &Connection, id: &str) -> DbResult<Option<OvertimeRecord>> {
     conn.query_row(
         "SELECT id, project_id, member_id, date, hours, status, absence_reason, note, \
          created_at, updated_at \
@@ -1808,8 +1808,63 @@ fn get_overtime(conn: &Connection, id: &str) -> DbResult<OvertimeRecord> {
         row_to_overtime,
     )
     .optional()
-    .map_err(db_err)?
-    .ok_or_else(|| format!("加班记录不存在：{id}"))
+    .map_err(db_err)
+}
+
+fn get_overtime(conn: &Connection, id: &str) -> DbResult<OvertimeRecord> {
+    find_overtime(conn, id)?.ok_or_else(|| format!("加班记录不存在：{id}"))
+}
+
+/// 去重并保持首次出现的顺序：批量入参里重复的成员 / 日期 / 记录只算一次。
+fn dedup_keep_order(items: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    items
+        .iter()
+        .filter(|item| seen.insert((*item).clone()))
+        .cloned()
+        .collect()
+}
+
+fn insert_overtime(conn: &Connection, record: &OvertimeRecord) -> DbResult<()> {
+    conn.execute(
+        "INSERT INTO overtime_records \
+         (id, project_id, member_id, date, hours, status, absence_reason, note, created_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            &record.id,
+            &record.project_id,
+            &record.member_id,
+            &record.date,
+            record.hours,
+            record.status.as_str(),
+            &record.absence_reason,
+            &record.note,
+            &record.created_at,
+            &record.updated_at,
+        ],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+fn write_overtime(conn: &Connection, record: &OvertimeRecord) -> DbResult<()> {
+    conn.execute(
+        "UPDATE overtime_records SET project_id = ?1, member_id = ?2, date = ?3, hours = ?4, \
+         status = ?5, absence_reason = ?6, note = ?7, updated_at = ?8 WHERE id = ?9",
+        params![
+            &record.project_id,
+            &record.member_id,
+            &record.date,
+            record.hours,
+            record.status.as_str(),
+            &record.absence_reason,
+            &record.note,
+            &record.updated_at,
+            &record.id,
+        ],
+    )
+    .map_err(db_err)?;
+    Ok(())
 }
 
 /// V0.13.2：未出勤原因长度上限，与前端表单保持一致。
@@ -1854,24 +1909,7 @@ pub fn create_overtime(
         created_at: now.clone(),
         updated_at: now,
     };
-    conn.execute(
-        "INSERT INTO overtime_records \
-         (id, project_id, member_id, date, hours, status, absence_reason, note, created_at, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![
-            &record.id,
-            &record.project_id,
-            &record.member_id,
-            &record.date,
-            record.hours,
-            record.status.as_str(),
-            &record.absence_reason,
-            &record.note,
-            &record.created_at,
-            &record.updated_at,
-        ],
-    )
-    .map_err(db_err)?;
+    insert_overtime(conn, &record)?;
     Ok(record)
 }
 
@@ -1907,28 +1945,118 @@ pub fn update_overtime(
         record.note = note;
     }
     record.updated_at = now_iso();
-    conn.execute(
-        "UPDATE overtime_records SET project_id = ?1, member_id = ?2, date = ?3, hours = ?4, \
-         status = ?5, absence_reason = ?6, note = ?7, updated_at = ?8 WHERE id = ?9",
-        params![
-            &record.project_id,
-            &record.member_id,
-            &record.date,
-            record.hours,
-            record.status.as_str(),
-            &record.absence_reason,
-            &record.note,
-            &record.updated_at,
-            &record.id,
-        ],
-    )
-    .map_err(db_err)?;
+    write_overtime(conn, &record)?;
     Ok(record)
 }
 
 pub fn delete_overtime(conn: &mut Connection, input: IdInput) -> DbResult<()> {
     conn.execute("DELETE FROM overtime_records WHERE id = ?1", [&input.id])
         .map_err(db_err)?;
+    Ok(())
+}
+
+/// 批量创建周末加班：成员 × 日期的笛卡尔积，整批同一事务，任何一条不合法则整批不写入。
+/// 日期在外、成员在内，同一天的人排在一起；去重后仍按首次出现的顺序生成。
+pub fn create_overtime_batch(
+    conn: &mut Connection,
+    input: NewOvertimeBatchInput,
+) -> DbResult<Vec<OvertimeRecord>> {
+    let member_ids = dedup_keep_order(&input.member_ids);
+    let mut dates = dedup_keep_order(&input.dates);
+    dates.retain(|date| !date.trim().is_empty());
+    if member_ids.is_empty() {
+        return Err("请至少选择一位成员".to_string());
+    }
+    if dates.is_empty() {
+        return Err("请选择加班日期".to_string());
+    }
+    if !input.hours.is_finite() || input.hours <= 0.0 {
+        return Err("加班时长必须大于 0".to_string());
+    }
+    let status = input.status.unwrap_or(OvertimeStatus::Planned);
+    let absence_reason =
+        normalize_absence_reason(status, input.absence_reason.as_deref().unwrap_or(""))?;
+    // 先把成员与日期全部校验完再开事务，避免写到一半才报错
+    let members = member_ids
+        .iter()
+        .map(|member_id| require_team_member(conn, member_id))
+        .collect::<DbResult<Vec<_>>>()?;
+    let normalized_dates = dates.iter().map(|date| normalize_date(date)).collect::<Vec<_>>();
+
+    let now = now_iso();
+    let hours = (input.hours * 10.0).round() / 10.0;
+    let note = input.note.unwrap_or_default();
+    let mut records = Vec::with_capacity(normalized_dates.len() * members.len());
+    for date in &normalized_dates {
+        for member in &members {
+            records.push(OvertimeRecord {
+                id: create_id("ot"),
+                project_id: member.project_id.clone(),
+                member_id: member.id.clone(),
+                date: date.clone(),
+                hours,
+                status,
+                absence_reason: absence_reason.clone(),
+                note: note.clone(),
+                created_at: now.clone(),
+                updated_at: now.clone(),
+            });
+        }
+    }
+
+    let tx = conn.transaction().map_err(db_err)?;
+    for record in &records {
+        insert_overtime(&tx, record)?;
+    }
+    tx.commit().map_err(db_err)?;
+    Ok(records)
+}
+
+/// 批量切换出勤状态：同一事务内把一批记录切到同一状态。
+/// 已经是目标状态（未出勤还需原因相同）的记录原样跳过，不刷新 `updated_at`；
+/// 已被删除的 id 直接忽略。只返回真正改动过的记录。
+pub fn update_overtime_status_batch(
+    conn: &mut Connection,
+    input: OvertimeStatusBatchInput,
+) -> DbResult<Vec<OvertimeRecord>> {
+    let ids = dedup_keep_order(&input.ids);
+    if ids.is_empty() {
+        return Err("请先选择加班记录".to_string());
+    }
+    let reason =
+        normalize_absence_reason(input.status, input.absence_reason.as_deref().unwrap_or(""))?;
+
+    let tx = conn.transaction().map_err(db_err)?;
+    let now = now_iso();
+    let mut changed = Vec::new();
+    for id in &ids {
+        let Some(mut record) = find_overtime(&tx, id)? else {
+            continue;
+        };
+        if record.status == input.status && record.absence_reason == reason {
+            continue;
+        }
+        record.status = input.status;
+        record.absence_reason = reason.clone();
+        record.updated_at = now.clone();
+        write_overtime(&tx, &record)?;
+        changed.push(record);
+    }
+    tx.commit().map_err(db_err)?;
+    Ok(changed)
+}
+
+/// 批量删除周末加班：整批同一事务，不存在的 id 直接忽略。
+pub fn delete_overtime_batch(conn: &mut Connection, input: OvertimeIdsInput) -> DbResult<()> {
+    let ids = dedup_keep_order(&input.ids);
+    if ids.is_empty() {
+        return Err("请先选择加班记录".to_string());
+    }
+    let tx = conn.transaction().map_err(db_err)?;
+    for id in &ids {
+        tx.execute("DELETE FROM overtime_records WHERE id = ?1", [id]).map_err(db_err)?;
+    }
+    tx.commit().map_err(db_err)?;
     Ok(())
 }
 
@@ -6443,6 +6571,315 @@ mod tests {
         )
         .expect("改回已出勤并清理原因");
         assert_eq!(done_record.absence_reason, "");
+    }
+
+    // -----------------------------------------------------------------------
+    // 周末加班批量操作
+    // -----------------------------------------------------------------------
+
+    /// 建一个带三个成员的项目，供批量用例使用。
+    fn overtime_batch_project(conn: &mut Connection) -> (Project, Vec<TeamMember>) {
+        let project = create_project(
+            conn,
+            NewProjectInput {
+                name: "批量项目".to_string(),
+                description: None,
+                color: None,
+                starred: None,
+            },
+        )
+        .expect("创建项目");
+        let roles = get_project_roles(conn, &project.id).expect("项目角色");
+        let members = ["甲", "乙", "丙"]
+            .iter()
+            .map(|name| {
+                create_team_member(
+                    conn,
+                    NewTeamMemberInput {
+                        project_id: project.id.clone(),
+                        role_id: roles[0].id.clone(),
+                        name: name.to_string(),
+                        joined_at: None,
+                        note: None,
+                    },
+                )
+                .expect("创建成员")
+            })
+            .collect();
+        (project, members)
+    }
+
+    #[test]
+    fn overtime_batch_creates_member_date_matrix_atomically() {
+        let mut conn = memory_db();
+        let (project, members) = overtime_batch_project(&mut conn);
+
+        let records = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: members.iter().map(|member| member.id.clone()).collect(),
+                dates: vec!["2026-12-05".to_string(), " 2026-12-06 ".to_string()],
+                hours: 7.54,
+                status: Some(OvertimeStatus::Planned),
+                absence_reason: Some("排班状态不该保留原因".to_string()),
+                note: Some("版本发布支持".to_string()),
+            },
+        )
+        .expect("批量创建加班记录");
+
+        // 成员 × 日期 = 3 × 2 = 6 条；日期在外、成员在内。
+        assert_eq!(records.len(), 6);
+        assert_eq!(records[0].date, "2026-12-05");
+        assert_eq!(records[0].member_id, members[0].id);
+        assert_eq!(records[3].date, "2026-12-06");
+        assert_eq!(records[3].member_id, members[0].id);
+        assert!(records.iter().all(|record| record.project_id == project.id));
+        assert!(records.iter().all(|record| record.hours == 7.5), "时长四舍五入到一位小数");
+        assert!(records.iter().all(|record| record.status == OvertimeStatus::Planned));
+        assert!(records.iter().all(|record| record.absence_reason.is_empty()));
+        assert!(records.iter().all(|record| record.note == "版本发布支持"));
+        assert_eq!(
+            get_overtime_records(&conn).expect("加班记录").len(),
+            6,
+            "整批写入后数据库应有 6 条"
+        );
+
+        // 重复的成员与日期只算一次。
+        let deduped = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: vec![members[1].id.clone(), members[1].id.clone()],
+                dates: vec!["2026-12-12".to_string(), "2026-12-12".to_string()],
+                hours: 8.0,
+                status: None,
+                absence_reason: None,
+                note: None,
+            },
+        )
+        .expect("去重后批量创建");
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].status, OvertimeStatus::Planned);
+        assert_eq!(deduped[0].note, "");
+
+        // 任一成员不存在：整批不写入。
+        let before = get_overtime_records(&conn).expect("加班记录").len();
+        let missing = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: vec![members[0].id.clone(), "member_missing".to_string()],
+                dates: vec!["2026-12-19".to_string()],
+                hours: 8.0,
+                status: None,
+                absence_reason: None,
+                note: None,
+            },
+        )
+        .expect_err("成员不存在时整批失败");
+        assert_eq!(
+            get_overtime_records(&conn).expect("加班记录").len(),
+            before,
+            "失败的批次不应留下半截数据"
+        );
+        assert!(!missing.is_empty());
+
+        // 空成员 / 空日期 / 非法时长：直接拒绝。
+        let empty_members = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: Vec::new(),
+                dates: vec!["2026-12-19".to_string()],
+                hours: 8.0,
+                status: None,
+                absence_reason: None,
+                note: None,
+            },
+        )
+        .expect_err("空成员应拒绝");
+        assert!(empty_members.contains("至少选择一位成员"), "错误：{empty_members}");
+
+        let empty_dates = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: vec![members[0].id.clone()],
+                dates: vec!["  ".to_string()],
+                hours: 8.0,
+                status: None,
+                absence_reason: None,
+                note: None,
+            },
+        )
+        .expect_err("空日期应拒绝");
+        assert!(empty_dates.contains("请选择加班日期"), "错误：{empty_dates}");
+
+        let bad_hours = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: vec![members[0].id.clone()],
+                dates: vec!["2026-12-19".to_string()],
+                hours: 0.0,
+                status: None,
+                absence_reason: None,
+                note: None,
+            },
+        )
+        .expect_err("时长为 0 应拒绝");
+        assert!(bad_hours.contains("大于 0"), "错误：{bad_hours}");
+
+        // 未出勤必须带原因，且整批共用同一条。
+        let absent_reason = create_overtime_batch(
+            &mut conn,
+            NewOvertimeBatchInput {
+                member_ids: vec![members[0].id.clone()],
+                dates: vec!["2026-12-19".to_string()],
+                hours: 8.0,
+                status: Some(OvertimeStatus::Absent),
+                absence_reason: Some("   ".to_string()),
+                note: None,
+            },
+        )
+        .expect_err("未出勤缺原因应拒绝");
+        assert!(absent_reason.contains("未出勤原因"), "错误：{absent_reason}");
+    }
+
+    #[test]
+    fn overtime_batch_status_switch_skips_unchanged_and_deletes_together() {
+        let mut conn = memory_db();
+        let (_project, members) = overtime_batch_project(&mut conn);
+
+        let make = |conn: &mut Connection, member: &TeamMember, date: &str| {
+            create_overtime(
+                conn,
+                NewOvertimeInput {
+                    member_id: member.id.clone(),
+                    date: date.to_string(),
+                    hours: 8.0,
+                    status: None,
+                    absence_reason: None,
+                    note: None,
+                },
+            )
+            .expect("创建加班记录")
+        };
+        let first = make(&mut conn, &members[0], "2026-12-05");
+        let second = make(&mut conn, &members[1], "2026-12-05");
+        let third = make(&mut conn, &members[2], "2026-12-06");
+
+        // 先把 third 标成未出勤（带原因），再整批切到已出勤。
+        let absent = update_overtime(
+            &mut conn,
+            UpdateOvertimeInput {
+                id: third.id.clone(),
+                patch: OvertimePatch {
+                    status: Some(OvertimeStatus::Absent),
+                    absence_reason: Some("临时调休".to_string()),
+                    ..Default::default()
+                },
+            },
+        )
+        .expect("标记未出勤");
+
+        let done = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: vec![
+                    first.id.clone(),
+                    second.id.clone(),
+                    third.id.clone(),
+                    "ot_missing".to_string(),
+                ],
+                status: OvertimeStatus::Done,
+                absence_reason: None,
+            },
+        )
+        .expect("批量标记已出勤");
+        assert_eq!(done.len(), 3, "三条排班 / 未出勤记录都应被改动");
+        assert!(
+            done.iter().all(|record| record.status == OvertimeStatus::Done
+                && record.absence_reason.is_empty()),
+            "切到已出勤后原因清空"
+        );
+
+        // 已是目标状态的记录原样跳过：只返回真正改动过的记录。
+        let unchanged = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: vec![first.id.clone(), second.id.clone()],
+                status: OvertimeStatus::Done,
+                absence_reason: None,
+            },
+        )
+        .expect("重复标记已出勤");
+        assert!(unchanged.is_empty(), "已是已出勤的记录不应再改动");
+
+        // 批量未出勤：原因必填；缺失时整批不写入。
+        let missing = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: vec![first.id.clone(), second.id.clone()],
+                status: OvertimeStatus::Absent,
+                absence_reason: None,
+            },
+        )
+        .expect_err("批量未出勤必须填写原因");
+        assert!(missing.contains("未出勤原因"), "错误：{missing}");
+        assert_eq!(get_overtime(&conn, &first.id).expect("读取").status, OvertimeStatus::Done);
+
+        // 带原因：整批共用同一条，trim 后保存。
+        let absent_batch = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: vec![first.id.clone(), second.id.clone()],
+                status: OvertimeStatus::Absent,
+                absence_reason: Some(" 项目统一调休 ".to_string()),
+            },
+        )
+        .expect("批量标记未出勤");
+        assert_eq!(absent_batch.len(), 2);
+        assert!(
+            absent_batch
+                .iter()
+                .all(|record| record.absence_reason == "项目统一调休")
+        );
+
+        // 同样的状态 + 同样的原因：视为未改动。
+        let same = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: vec![first.id.clone()],
+                status: OvertimeStatus::Absent,
+                absence_reason: Some("项目统一调休".to_string()),
+            },
+        )
+        .expect("重复标记未出勤");
+        assert!(same.is_empty());
+
+        // 空选择：拒绝。
+        let empty = update_overtime_status_batch(
+            &mut conn,
+            OvertimeStatusBatchInput {
+                ids: Vec::new(),
+                status: OvertimeStatus::Planned,
+                absence_reason: None,
+            },
+        )
+        .expect_err("空选择应拒绝");
+        assert!(empty.contains("请先选择加班记录"), "错误：{empty}");
+
+        // 批量删除：整批同一事务，不存在的 id 忽略。
+        delete_overtime_batch(
+            &mut conn,
+            OvertimeIdsInput {
+                ids: vec![first.id.clone(), second.id.clone(), "ot_missing".to_string()],
+            },
+        )
+        .expect("批量删除");
+        let rest = get_overtime_records(&conn).expect("加班记录");
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].id, absent.id);
+
+        let empty_delete = delete_overtime_batch(&mut conn, OvertimeIdsInput { ids: Vec::new() })
+            .expect_err("空选择删除应拒绝");
+        assert!(empty_delete.contains("请先选择加班记录"), "错误：{empty_delete}");
     }
 
     // -----------------------------------------------------------------------

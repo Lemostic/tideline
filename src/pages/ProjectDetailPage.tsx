@@ -1,9 +1,10 @@
 import { AppSelect } from '@/components/AppSelect';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { DatePicker } from '@/components/DatePicker';
+import { DatePicker, MultiDatePicker } from '@/components/DatePicker';
 import { Icon } from '@/components/Icon';
 import { EmptyState, Modal } from '@/components/Modal';
+import { Checkbox } from 'antd';
 import {
   BarChart,
   CHART_COLORS,
@@ -17,6 +18,7 @@ import { formatMonthDay, todayKey, type WeekStart } from '@/lib/date';
 import {
   formatLeaveDays,
   formatMonthCN,
+  groupSelectionState,
   isWeekend,
   lastMonthKeys,
   LEAVE_DAYS_DECIMALS,
@@ -34,11 +36,16 @@ import {
   membersGroupedByRole,
   monthKey,
   OVERTIME_ABSENCE_REASON_MAX,
+  OVERTIME_STATUS_META,
   overtimeAbsenceCountInMonth,
+  overtimeBatchCount,
   overtimeByMemberMonth,
   overtimeByMonth,
   overtimeHoursInMonth,
   overtimeHoursPerMonth,
+  overtimeMembersAlreadyScheduled,
+  overtimeRecordsAffectedByStatus,
+  overtimeStatusLabel,
   PERFORMANCE_CATEGORY_META,
   performanceByMonth,
   performanceCategoryLabel,
@@ -59,6 +66,8 @@ import {
   tenureOverlapsRange,
   tenureSummariesGroupedByRole,
   tenureSummaryForProject,
+  toggleGroupSelection,
+  upcomingWeekendDays,
   validateLeaveInput,
   validateOvertimeAbsenceReason,
   type LeaveCalendarDimension,
@@ -70,6 +79,7 @@ import type {
   LeaveRecord,
   LeaveType,
   MemberTenure,
+  NewOvertimeBatchInput,
   OvertimeRecord,
   OvertimeStatus,
   PerformanceCategory,
@@ -97,6 +107,29 @@ function formatDate(value: string): string {
   return value.slice(0, 10).replaceAll('-', '/');
 }
 
+/**
+ * 周末加班的多选位：行首、月份头、成员卡头共用同一套外观。
+ * 位置常驻占位（不随悬停位移），勾上或半选后保持可见。
+ */
+function OtSelect({
+  checked,
+  mixed = false,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  /** 组内只选了一部分 */
+  mixed?: boolean;
+  label: string;
+  onChange: () => void;
+}) {
+  return (
+    <span className={`ot-select${checked || mixed ? ' is-on' : ''}`}>
+      <Checkbox checked={checked} indeterminate={mixed} onChange={onChange} aria-label={label} />
+    </span>
+  );
+}
+
 type Tab =
   | 'members'
   | 'tenures'
@@ -120,9 +153,11 @@ export function ProjectDetailPage() {
   const createTenure = useAppStore((state) => state.createTenure);
   const updateTenure = useAppStore((state) => state.updateTenure);
   const deleteTenure = useAppStore((state) => state.deleteTenure);
-  const createOvertime = useAppStore((state) => state.createOvertime);
+  const createOvertimeBatch = useAppStore((state) => state.createOvertimeBatch);
   const updateOvertime = useAppStore((state) => state.updateOvertime);
   const deleteOvertime = useAppStore((state) => state.deleteOvertime);
+  const updateOvertimeStatusBatch = useAppStore((state) => state.updateOvertimeStatusBatch);
+  const deleteOvertimeBatch = useAppStore((state) => state.deleteOvertimeBatch);
   const createPerformance = useAppStore((state) => state.createPerformance);
   const deletePerformance = useAppStore((state) => state.deletePerformance);
   const createLeave = useAppStore((state) => state.createLeave);
@@ -141,7 +176,11 @@ export function ProjectDetailPage() {
   const [memberOpen, setMemberOpen] = useState(false);
   const [overtimeOpen, setOvertimeOpen] = useState(false);
   const [overtimeEditing, setOvertimeEditing] = useState<OvertimeRecord | null>(null);
-  const [overtimeAbsence, setOvertimeAbsence] = useState<OvertimeRecord | null>(null);
+  /** 待标记未出勤的记录：行内点击是一条，批量操作是选中的那一批 */
+  const [overtimeAbsence, setOvertimeAbsence] = useState<OvertimeRecord[] | null>(null);
+  /** 周末加班多选：选中的记录 id；批量操作成功后清空 */
+  const [overtimeSelected, setOvertimeSelected] = useState<Set<string>>(() => new Set());
+  const [overtimeBulkBusy, setOvertimeBulkBusy] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   /** 绩效加减分是敏感内容：默认不展示人员明细，点「显示人员信息」后才展开 */
   const [performanceRevealed, setPerformanceRevealed] = useState(false);
@@ -203,6 +242,25 @@ export function ProjectDetailPage() {
     () => overtimeByMemberMonth(overtime, members),
     [overtime, members],
   );
+  // 多选只认当前项目里还存在的记录：切项目、成员被删后残留的 id 自然失效
+  const overtimeSelectedRecords = useMemo(
+    () => overtime.filter((record) => overtimeSelected.has(record.id)),
+    [overtime, overtimeSelected],
+  );
+  const overtimeAllSelection = useMemo(
+    () => groupSelectionState(overtimeSelected, overtime.map((record) => record.id)),
+    [overtimeSelected, overtime],
+  );
+  // 操作条上的读数：所选记录按状态拆开，以及每条状态按钮实际会改动几条
+  const overtimeSelectionSummary = OVERTIME_STATUS_META.map((item) => ({
+    label: item.label,
+    count: overtimeSelectedRecords.filter((record) => record.status === item.key).length,
+  })).filter((item) => item.count > 0);
+  const overtimeAffected = {
+    planned: overtimeRecordsAffectedByStatus(overtimeSelectedRecords, 'planned').length,
+    done: overtimeRecordsAffectedByStatus(overtimeSelectedRecords, 'done').length,
+  };
+  const bulkLocked = overtimeBulkBusy || overtimeSelectedRecords.length === 0;
 
   // 绩效按月分组（人员明细受 performanceRevealed 遮罩控制）
   const performanceMonthGroups = useMemo(() => performanceByMonth(performance), [performance]);
@@ -331,6 +389,96 @@ export function ProjectDetailPage() {
     navigate('/team');
   };
 
+  /** Esc 退出多选：批量操作条之外始终留一条退路 */
+  useEffect(() => {
+    if (overtimeSelectedRecords.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // 有弹窗在前时 Esc 归弹窗（关弹窗），不动多选；写入进行中也不打断
+      if (overtimeBulkBusy || overtimeAbsence || overtimeOpen || useUiStore.getState().confirm) {
+        return;
+      }
+      setOvertimeSelected(new Set());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overtimeSelectedRecords.length, overtimeBulkBusy, overtimeAbsence, overtimeOpen]);
+
+  const toggleOvertimeRecord = (id: string) =>
+    setOvertimeSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  /** 批量操作的公共收尾：成功后清空选择并给回执，失败则保留选择让用户重试 */
+  const runOvertimeBulk = async (action: () => Promise<unknown>, doneMessage: string) => {
+    setOvertimeBulkBusy(true);
+    try {
+      await action();
+      setOvertimeSelected(new Set());
+      notify(doneMessage, 'success');
+    } catch {
+      // 错误提示由 store 统一负责
+    } finally {
+      setOvertimeBulkBusy(false);
+    }
+  };
+
+  /**
+   * 批量切换出勤状态：未出勤要先填原因，走弹窗；
+   * 排班 / 已出勤直接执行，只有会清掉已填写的未出勤原因时才打断确认。
+   */
+  const bulkSetOvertimeStatus = async (status: OvertimeStatus) => {
+    if (overtimeSelectedRecords.length === 0 || overtimeBulkBusy) return;
+    if (status === 'absent') {
+      setOvertimeAbsence(overtimeSelectedRecords);
+      return;
+    }
+    const affected = overtimeRecordsAffectedByStatus(overtimeSelectedRecords, status);
+    if (affected.length === 0) return;
+    const label = overtimeStatusLabel(status);
+    const losingReason = affected.filter((record) => record.status === 'absent').length;
+    if (losingReason > 0) {
+      // ConfirmDialog 只渲染说明与按钮，所以说明要把动作本身写全
+      const confirmed = await requestConfirm({
+        title: `将 ${affected.length} 条加班记录标为${label}`,
+        description: `将把 ${affected.length} 条加班记录标为${label}，其中 ${losingReason} 条未出勤记录已填写的原因会被清除，且无法恢复。`,
+        confirmLabel: `标为${label}`,
+      });
+      if (!confirmed) return;
+    }
+    await runOvertimeBulk(
+      () => updateOvertimeStatusBatch({ ids: affected.map((record) => record.id), status }),
+      `已将 ${affected.length} 条加班记录标为${label}`,
+    );
+  };
+
+  const bulkDeleteOvertime = async () => {
+    if (overtimeSelectedRecords.length === 0 || overtimeBulkBusy) return;
+    const records = overtimeSelectedRecords;
+    const confirmed = await requestConfirm({
+      title: `删除这 ${records.length} 条加班记录`,
+      description: `将删除这 ${records.length} 条加班记录，相关工时会从项目统计中一并扣减，且不可恢复。`,
+      details: [
+        ...records
+          .slice(0, 6)
+          .map(
+            (record) =>
+              `${formatDate(record.date)} ${memberById.get(record.memberId)?.name ?? '已删除成员'} · ${overtimeStatusLabel(record.status)} ${record.hours} 小时`,
+          ),
+        ...(records.length > 6 ? [`等共 ${records.length} 条`] : []),
+      ],
+      confirmLabel: '删除记录',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    await runOvertimeBulk(
+      () => deleteOvertimeBatch(records.map((record) => record.id)),
+      `已删除 ${records.length} 条加班记录`,
+    );
+  };
+
   /** 加班记录行：按月视图与按人员视图共用同一套操作；按人员视图下卡片头已有姓名，行内不再重复 */
   const renderOvertimeRecord = (record: OvertimeRecord, showMember = true) => {
     const member = memberById.get(record.memberId);
@@ -338,9 +486,14 @@ export function ProjectDetailPage() {
       <article
         className={`team-record${record.status === 'done' ? ' is-done' : ''}${
           record.status === 'absent' ? ' is-absent' : ''
-        }`}
+        }${overtimeSelected.has(record.id) ? ' is-selected' : ''}`}
         key={record.id}
       >
+        <OtSelect
+          checked={overtimeSelected.has(record.id)}
+          label={`选择 ${member?.name ?? '已删除成员'} ${record.date} 的加班记录`}
+          onChange={() => toggleOvertimeRecord(record.id)}
+        />
         <div className="team-record-date">
           <strong>{record.date.slice(5).replace('-', '/')}</strong>
           <span className={isWeekend(record.date) ? 'is-weekend' : ''}>
@@ -403,7 +556,7 @@ export function ProjectDetailPage() {
                 onClick={() => {
                   if (item.key === 'absent') {
                     // 未出勤必须带原因：首次标记弹窗填写，已标记则改原因
-                    setOvertimeAbsence(record);
+                    setOvertimeAbsence([record]);
                     return;
                   }
                   if (record.status === item.key) return;
@@ -458,39 +611,49 @@ export function ProjectDetailPage() {
     showMember = true,
   ) => {
     const isOpen = overtimeOpenMonths[openKey] ?? defaultOpen;
+    const ids = monthGroup.records.map((record) => record.id);
+    const monthState = groupSelectionState(overtimeSelected, ids);
     return (
       <section className={`overtime-month${isOpen ? ' is-open' : ''}`} key={openKey}>
-        <button
-          type="button"
-          className="overtime-month-toggle"
-          aria-expanded={isOpen}
-          onClick={() =>
-            setOvertimeOpenMonths((current) => ({
-              ...current,
-              [openKey]: !isOpen,
-            }))
-          }
-        >
-          <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} />
-          <span className="overtime-month-name">
-            {monthGroup.month === month
-              ? `${formatMonthCN(monthGroup.month)}（本月）`
-              : formatMonthCN(monthGroup.month)}
-          </span>
-          <span className="overtime-month-stats">
-            <span className="overtime-month-stat is-done">
-              已出勤 {monthGroup.doneCount} 条 · {monthGroup.doneHours}h
+        <div className="overtime-month-head">
+          <OtSelect
+            checked={monthState === 'all'}
+            mixed={monthState === 'some'}
+            label={`${formatMonthCN(monthGroup.month)}全选`}
+            onChange={() => setOvertimeSelected(toggleGroupSelection(overtimeSelected, ids))}
+          />
+          <button
+            type="button"
+            className="overtime-month-toggle"
+            aria-expanded={isOpen}
+            onClick={() =>
+              setOvertimeOpenMonths((current) => ({
+                ...current,
+                [openKey]: !isOpen,
+              }))
+            }
+          >
+            <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} />
+            <span className="overtime-month-name">
+              {monthGroup.month === month
+                ? `${formatMonthCN(monthGroup.month)}（本月）`
+                : formatMonthCN(monthGroup.month)}
             </span>
-            {monthGroup.absentCount > 0 ? (
-              <span className="overtime-month-stat is-absent">
-                未出勤 {monthGroup.absentCount} 条
+            <span className="overtime-month-stats">
+              <span className="overtime-month-stat is-done">
+                已出勤 {monthGroup.doneCount} 条 · {monthGroup.doneHours}h
               </span>
-            ) : null}
-            {monthGroup.plannedCount > 0 ? (
-              <span className="overtime-month-stat">排班 {monthGroup.plannedCount} 条</span>
-            ) : null}
-          </span>
-        </button>
+              {monthGroup.absentCount > 0 ? (
+                <span className="overtime-month-stat is-absent">
+                  未出勤 {monthGroup.absentCount} 条
+                </span>
+              ) : null}
+              {monthGroup.plannedCount > 0 ? (
+                <span className="overtime-month-stat">排班 {monthGroup.plannedCount} 条</span>
+              ) : null}
+            </span>
+          </button>
+        </div>
         {isOpen ? (
           <div className="team-records">
             {monthGroup.records.map((record) => renderOvertimeRecord(record, showMember))}
@@ -501,7 +664,11 @@ export function ProjectDetailPage() {
   };
 
   return (
-    <div className="page team-page project-detail">
+    <div
+      className={`page team-page project-detail${
+        overtimeSelectedRecords.length > 0 ? ' is-ot-selecting' : ''
+      }`}
+    >
       <div className="project-detail-head">
         <Link className="btn btn-ghost btn-sm project-back" to="/team">
           <Icon name="arrow-left" size={14} /> 项目空间
@@ -601,7 +768,11 @@ export function ProjectDetailPage() {
               role="tab"
               aria-selected={tab === item.key}
               className={`team-tab${tab === item.key ? ' is-active' : ''}`}
-              onClick={() => setTab(item.key as Tab)}
+              onClick={() => {
+                setTab(item.key as Tab);
+                // 离开加班页签时放下多选，回来时从干净状态开始
+                if (item.key !== 'overtime') setOvertimeSelected(new Set());
+              }}
             >
               {item.label} <span>{item.count}</span>
             </button>
@@ -1208,7 +1379,9 @@ export function ProjectDetailPage() {
       ) : null}
 
       {tab === 'overtime' ? (
-        <section className="team-panel">
+        <section
+          className={`team-panel ot-panel${overtimeSelectedRecords.length > 0 ? ' is-selecting' : ''}`}
+        >
           {overtime.length === 0 ? (
             <div className="team-empty">
               <EmptyState
@@ -1247,16 +1420,31 @@ export function ProjectDetailPage() {
                       role="tab"
                       aria-selected={overtimeGroup === item.key}
                       className={`overtime-view-btn${overtimeGroup === item.key ? ' is-active' : ''}`}
-                      onClick={() => setOvertimeGroup(item.key)}
+                      onClick={() => {
+                        setOvertimeGroup(item.key);
+                        // 两种视图下月份折叠状态不同，换视图时放下多选避免「看不见的选中」
+                        setOvertimeSelected(new Set());
+                      }}
                     >
                       {item.label}
                     </button>
                   ))}
                 </div>
+                <Checkbox
+                  checked={overtimeAllSelection === 'all'}
+                  indeterminate={overtimeAllSelection === 'some'}
+                  onChange={() =>
+                    setOvertimeSelected(
+                      toggleGroupSelection(overtimeSelected, overtime.map((record) => record.id)),
+                    )
+                  }
+                >
+                  全选
+                </Checkbox>
                 <p className="overtime-cards-hint">
                   {overtimeGroup === 'month'
-                    ? '按月份折叠；当前月默认展开，点击月份标题可展开 / 收起历史月份。'
-                    : '按累计工时从高到低排列；每人卡片内再按月折叠。'}
+                    ? '按月份折叠，当前月默认展开；勾选记录后可在底部一次性改出勤状态。'
+                    : '按累计工时从高到低排列；勾选姓名可整人选取，卡片内再按月折叠。'}
                 </p>
               </div>
               {overtimeGroup === 'month' ? (
@@ -1272,9 +1460,23 @@ export function ProjectDetailPage() {
                     const fallbackOpenMonth = group.months.some((item) => item.month === month)
                       ? null
                       : group.months[0]?.month;
+                    const memberIds = group.months.flatMap((item) =>
+                      item.records.map((record) => record.id),
+                    );
+                    const memberState = groupSelectionState(overtimeSelected, memberIds);
                     return (
                       <section className="overtime-card" key={group.member.id}>
                         <header className="overtime-card-head">
+                          <OtSelect
+                            checked={memberState === 'all'}
+                            mixed={memberState === 'some'}
+                            label={`选取 ${group.member.name} 的全部加班记录`}
+                            onChange={() =>
+                              setOvertimeSelected(
+                                toggleGroupSelection(overtimeSelected, memberIds),
+                              )
+                            }
+                          />
                           <div className="overtime-card-title">
                             <span
                               className="team-role"
@@ -1330,6 +1532,75 @@ export function ProjectDetailPage() {
             </>
           )}
         </section>
+      ) : null}
+
+      {/* 批量操作条：常驻挂载，只切 is-on，进出走同一条位移路径，中途可随时反向 */}
+      {tab === 'overtime' && overtime.length > 0 ? (
+        <div
+          className={`ot-bulk-bar${overtimeSelectedRecords.length > 0 ? ' is-on' : ''}`}
+          role="toolbar"
+          aria-label="批量操作加班记录"
+          aria-hidden={overtimeSelectedRecords.length === 0}
+        >
+          <span className="ot-bulk-count" aria-live="polite">
+            已选 <strong>{overtimeSelectedRecords.length}</strong> 条
+          </span>
+          {overtimeSelectionSummary.length > 0 ? (
+            <span className="ot-bulk-breakdown">
+              {overtimeSelectionSummary.map((item) => `${item.label} ${item.count}`).join(' · ')}
+            </span>
+          ) : null}
+          <span className="ot-bulk-divider" />
+          <button
+            type="button"
+            className="ot-bulk-btn status-planned"
+            disabled={bulkLocked || overtimeAffected.planned === 0}
+            tabIndex={overtimeSelectedRecords.length > 0 ? 0 : -1}
+            title={overtimeAffected.planned > 0 ? `将改动 ${overtimeAffected.planned} 条` : '所选记录都已是排班'}
+            onClick={() => void bulkSetOvertimeStatus('planned')}
+          >
+            排班
+          </button>
+          <button
+            type="button"
+            className="ot-bulk-btn status-done"
+            disabled={bulkLocked || overtimeAffected.done === 0}
+            tabIndex={overtimeSelectedRecords.length > 0 ? 0 : -1}
+            title={overtimeAffected.done > 0 ? `将改动 ${overtimeAffected.done} 条` : '所选记录都已是已出勤'}
+            onClick={() => void bulkSetOvertimeStatus('done')}
+          >
+            已出勤
+          </button>
+          <button
+            type="button"
+            className="ot-bulk-btn status-absent"
+            disabled={bulkLocked}
+            tabIndex={overtimeSelectedRecords.length > 0 ? 0 : -1}
+            onClick={() => void bulkSetOvertimeStatus('absent')}
+          >
+            未出勤…
+          </button>
+          <span className="ot-bulk-divider" />
+          <button
+            type="button"
+            className="ot-bulk-btn is-danger"
+            disabled={bulkLocked}
+            tabIndex={overtimeSelectedRecords.length > 0 ? 0 : -1}
+            onClick={() => void bulkDeleteOvertime()}
+          >
+            <Icon name="trash" size={13} /> 删除
+          </button>
+          <button
+            type="button"
+            className="ot-bulk-close"
+            aria-label="取消选择"
+            disabled={bulkLocked}
+            tabIndex={overtimeSelectedRecords.length > 0 ? 0 : -1}
+            onClick={() => setOvertimeSelected(new Set())}
+          >
+            <Icon name="x" size={13} />
+          </button>
+        </div>
       ) : null}
 
       {tab === 'performance' ? (
@@ -1815,7 +2086,10 @@ export function ProjectDetailPage() {
       <OvertimeModal
         open={overtimeOpen}
         members={members}
+        roles={roles}
+        existing={overtime}
         record={overtimeEditing}
+        weekStartsOn={weekStartsOn}
         onClose={() => {
           setOvertimeOpen(false);
           setOvertimeEditing(null);
@@ -1823,34 +2097,57 @@ export function ProjectDetailPage() {
         onSubmit={async (input) => {
           if (overtimeEditing) {
             await updateOvertime(overtimeEditing.id, {
-              memberId: input.memberId,
-              date: input.date,
+              memberId: input.memberIds[0],
+              date: input.dates[0],
               hours: input.hours,
               status: input.status,
               absenceReason: input.absenceReason,
               note: input.note,
             });
           } else {
-            await createOvertime(input);
+            const created = await createOvertimeBatch(input);
+            // 新记录可能落在还没展开的月份里：把涉及的月份一并展开，让人马上看到结果
+            const months = [...new Set(created.map((item) => item.date.slice(0, 7)))];
+            setOvertimeOpenMonths((current) => {
+              const next = { ...current };
+              for (const item of created) {
+                next[item.date.slice(0, 7)] = true;
+                next[`${item.memberId}:${item.date.slice(0, 7)}`] = true;
+              }
+              return next;
+            });
+            notify(
+              months.length > 1
+                ? `已添加 ${created.length} 条加班记录，覆盖 ${months.length} 个月份`
+                : `已添加 ${created.length} 条加班记录`,
+              'success',
+            );
           }
           setOvertimeOpen(false);
           setOvertimeEditing(null);
         }}
       />
       <AbsenceReasonModal
-        record={overtimeAbsence}
+        records={overtimeAbsence}
         memberName={
-          overtimeAbsence
-            ? memberById.get(overtimeAbsence.memberId)?.name ?? '未知成员'
+          overtimeAbsence && overtimeAbsence.length === 1
+            ? memberById.get(overtimeAbsence[0].memberId)?.name ?? '未知成员'
             : ''
         }
         onClose={() => setOvertimeAbsence(null)}
         onSubmit={async (reason) => {
-          if (!overtimeAbsence) return;
-          await updateOvertime(overtimeAbsence.id, {
+          if (!overtimeAbsence || overtimeAbsence.length === 0) return;
+          const targets = overtimeAbsence;
+          await updateOvertimeStatusBatch({
+            ids: targets.map((item) => item.id),
             status: 'absent',
             absenceReason: reason,
           });
+          // 从批量操作条进来的：提交后一并放下多选
+          if (targets.length > 1) {
+            setOvertimeSelected(new Set());
+            notify(`已将 ${targets.length} 条加班记录标为未出勤`, 'success');
+          }
           setOvertimeAbsence(null);
         }}
       />
@@ -2181,28 +2478,33 @@ function MemberModal({
   );
 }
 
+/**
+ * 添加 / 编辑周末加班。
+ * 编辑沿用单条记录；新建可多选成员、多选日期，按「成员 × 日期」一次创建一批。
+ */
 function OvertimeModal({
   open,
   members,
+  roles,
+  existing,
   record,
+  weekStartsOn,
   onClose,
   onSubmit,
 }: {
   open: boolean;
   members: TeamMember[];
+  roles: ProjectRole[];
+  /** 本项目已有的加班记录，用来提示重复排班 */
+  existing: OvertimeRecord[];
   record: OvertimeRecord | null;
+  weekStartsOn: WeekStart;
   onClose: () => void;
-  onSubmit: (input: {
-    memberId: string;
-    date: string;
-    hours: number;
-    status: OvertimeStatus;
-    absenceReason: string;
-    note: string;
-  }) => Promise<void>;
+  onSubmit: (input: NewOvertimeBatchInput) => Promise<void>;
 }) {
-  const [memberId, setMemberId] = useState('');
-  const [date, setDate] = useState('');
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [dates, setDates] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
   const [hours, setHours] = useState('8');
   const [status, setStatus] = useState<OvertimeStatus>('planned');
   const [absenceReason, setAbsenceReason] = useState('');
@@ -2210,44 +2512,82 @@ function OvertimeModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 只在弹窗打开时重置：父组件因快照更新而重渲染时，不应清掉已经勾选的成员与日期
   useEffect(() => {
     if (!open) return;
-    setMemberId(record?.memberId ?? members[0]?.id ?? '');
-    setDate(record?.date ?? '');
+    setMemberIds(record ? [record.memberId] : []);
+    setDates(record ? [record.date] : []);
+    setQuery('');
     setHours(record ? String(record.hours) : '8');
     setStatus(record?.status ?? 'planned');
     setAbsenceReason(record?.absenceReason ?? '');
     setNote(record?.note ?? '');
     setBusy(false);
     setError(null);
-  }, [open, members, record]);
+  }, [open]);
 
   if (!open) return null;
 
-  const reasonCount = Array.from(absenceReason).length;
+  const isEditing = record !== null;
+  const parsedHours = Number(hours);
+  const hoursValid = Number.isFinite(parsedHours) && parsedHours > 0;
+  const total = overtimeBatchCount(memberIds, dates);
+  const memberCount = new Set(memberIds).size;
+  const dateCount = new Set(dates).size;
+  const quickDates = upcomingWeekendDays(todayLocalDate(), weekStartsOn);
+  const duplicates = overtimeMembersAlreadyScheduled(existing, memberIds, dates);
+  const inTeam = members.filter((member) => member.status === 'active');
+
+  // 按名字过滤后，在组成员排前面、已释放的排后面；勾角色名可以整组选
+  const memberGroups = membersGroupedByRole(
+    members
+      .filter((member) => !query.trim() || member.name.includes(query.trim()))
+      .sort(
+        (a, b) => Number(a.status === 'released') - Number(b.status === 'released'),
+      ),
+    roles,
+  );
+
+  const weekendDates = dates.filter(isWeekend).length;
+  const dateIsWeekend = dateCount > 0 && weekendDates === dateCount;
+  const dateNote =
+    dateCount === 0
+      ? '选择日期后会自动判断是否为周末。'
+      : weekendDates === dateCount
+        ? dateCount === 1
+          ? '这一天是周末，适合安排加班。'
+          : '所选日期都是周末。'
+        : `提示：其中 ${dateCount - weekendDates} 天不是周末，仍可记录调休/工作日加班。`;
+
+  const toggleMembers = (ids: string[]) =>
+    setMemberIds((current) => [...toggleGroupSelection(new Set(current), ids)]);
+  const toggleDate = (date: string) =>
+    setDates((current) =>
+      current.includes(date) ? current.filter((item) => item !== date) : [...current, date].sort(),
+    );
 
   const submit = async () => {
     if (busy) return;
-    if (!date) {
-      setError('请选择加班日期');
-      return;
-    }
-    const parsed = Number(hours);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setError('请填写大于 0 的加班时长');
-      return;
-    }
-    const absenceError = validateOvertimeAbsenceReason(status, absenceReason);
-    if (absenceError) {
-      setError(absenceError);
+    // 成员按名单顺序、日期按先后，写库后的列表顺序稳定可预期
+    const orderedMembers = members
+      .filter((member) => memberIds.includes(member.id))
+      .map((member) => member.id);
+    const orderedDates = [...dates].sort();
+    let problem: string | null = null;
+    if (orderedMembers.length === 0) problem = '请至少选择一位成员';
+    else if (orderedDates.length === 0) problem = '请选择加班日期';
+    else if (!hoursValid) problem = '请填写大于 0 的加班时长';
+    else problem = validateOvertimeAbsenceReason(status, absenceReason);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
     try {
       await onSubmit({
-        memberId,
-        date,
-        hours: parsed,
+        memberIds: orderedMembers,
+        dates: orderedDates,
+        hours: parsedHours,
         status,
         absenceReason: status === 'absent' ? absenceReason.trim() : '',
         note: note.trim(),
@@ -2258,43 +2598,164 @@ function OvertimeModal({
     }
   };
 
+  const submitBlocked = busy || (!isEditing && (total === 0 || !hoursValid));
+
   return (
     <Modal
-      title={record ? '编辑加班记录' : '添加周末加班'}
+      title={isEditing ? '编辑加班记录' : '添加周末加班'}
+      width={isEditing ? 'normal' : 'wide'}
       onClose={() => (busy ? undefined : onClose())}
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
             取消
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? '保存中…' : record ? '保存修改' : '保存加班记录'}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void submit()}
+            disabled={submitBlocked}
+          >
+            {busy
+              ? '保存中…'
+              : isEditing
+                ? '保存修改'
+                : total > 0
+                  ? `添加 ${total} 条记录`
+                  : '添加加班记录'}
           </button>
         </>
       }
     >
       <div className="team-form">
+        {isEditing ? (
+          <div className="team-form-grid">
+            <label className="team-form-field">
+              <span>成员</span>
+              <AppSelect
+                className="select"
+                value={memberIds[0] ?? ''}
+                onChange={(event) => setMemberIds(event.target.value ? [event.target.value] : [])}
+                aria-label="加班成员"
+              >
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                    {member.status === 'released' ? '（已释放）' : ''}
+                  </option>
+                ))}
+              </AppSelect>
+            </label>
+            <label className="team-form-field">
+              <span>日期</span>
+              <DatePicker
+                value={dates[0] ?? ''}
+                onChange={(value) => setDates(value ? [value] : [])}
+                ariaLabel="加班日期"
+              />
+            </label>
+          </div>
+        ) : (
+          <>
+            <div className="team-form-field">
+              <span>加班日期</span>
+              <MultiDatePicker
+                value={dates}
+                onChange={setDates}
+                ariaLabel="加班日期，可多选"
+                cellClassName={(dateKey) => (isWeekend(dateKey) ? 'ot-picker-weekend' : '')}
+              />
+              <div className="ot-quick-dates" role="group" aria-label="最近的周末">
+                {quickDates.map((item) => {
+                  const on = dates.includes(item.date);
+                  return (
+                    <button
+                      key={item.date}
+                      type="button"
+                      className={`ot-chip${on ? ' is-on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => toggleDate(item.date)}
+                    >
+                      {item.label}
+                      {item.relative ? ` ${item.date.slice(5).replace('-', '/')}` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="team-form-field">
+              <span className="ot-members-head">
+                参与成员
+                <span className="ot-members-count">
+                  {memberCount > 0 ? `已选 ${memberCount} / ${members.length}` : `共 ${members.length} 人`}
+                </span>
+                <span className="grow" />
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  disabled={inTeam.length === 0 || inTeam.length === memberCount}
+                  onClick={() => setMemberIds(inTeam.map((member) => member.id))}
+                >
+                  全选在组
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  disabled={memberCount === 0}
+                  onClick={() => setMemberIds([])}
+                >
+                  清空
+                </button>
+              </span>
+              {members.length > 10 ? (
+                <input
+                  className="input ot-member-search"
+                  placeholder="搜索成员"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="搜索参与成员"
+                />
+              ) : null}
+              <div className="ot-member-picker">
+                {memberGroups.length === 0 ? (
+                  <p className="team-weekend-note">没有匹配的成员。</p>
+                ) : null}
+                {memberGroups.map((group) => {
+                  const groupIds = group.members.map((member) => member.id);
+                  const groupState = groupSelectionState(new Set(memberIds), groupIds);
+                  return (
+                    <div className="ot-member-group" key={group.role?.id ?? 'unassigned'}>
+                      <Checkbox
+                        className="ot-member-role"
+                        style={group.role ? { color: group.role.color } : undefined}
+                        checked={groupState === 'all'}
+                        indeterminate={groupState === 'some'}
+                        onChange={() => toggleMembers(groupIds)}
+                      >
+                        {group.role?.name ?? '未分配角色'}
+                      </Checkbox>
+                      <div className="ot-member-grid">
+                        {group.members.map((member) => (
+                          <Checkbox
+                            key={member.id}
+                            checked={memberIds.includes(member.id)}
+                            onChange={() => toggleMembers([member.id])}
+                          >
+                            {member.name}
+                            {member.status === 'released' ? (
+                              <span className="ot-member-released">已释放</span>
+                            ) : null}
+                          </Checkbox>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
         <div className="team-form-grid">
-          <label className="team-form-field">
-            <span>成员</span>
-            <AppSelect
-              className="select"
-              value={memberId}
-              onChange={(event) => setMemberId(event.target.value)}
-              aria-label="加班成员"
-            >
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                  {member.status === 'released' ? '（已释放）' : ''}
-                </option>
-              ))}
-            </AppSelect>
-          </label>
-          <label className="team-form-field">
-            <span>日期</span>
-            <DatePicker value={date} onChange={setDate} ariaLabel="加班日期" />
-          </label>
           <label className="team-form-field">
             <span>时长（小时）</span>
             <input
@@ -2322,13 +2783,28 @@ function OvertimeModal({
             </AppSelect>
           </label>
         </div>
-        <p className={`team-weekend-note${date && isWeekend(date) ? ' is-weekend' : ''}`}>
-          {!date
-            ? '选择日期后会自动判断是否为周末。'
-            : isWeekend(date)
-              ? '这一天是周末，适合安排加班。'
-              : '提示：这一天不是周末，仍可记录调休/工作日加班。'}
-        </p>
+        <p className={`team-weekend-note${dateIsWeekend ? ' is-weekend' : ''}`}>{dateNote}</p>
+        {!isEditing && total > 0 ? (
+          <p className="ot-batch-preview" aria-live="polite">
+            <Icon name="info" size={13} />
+            <span>
+              {memberCount} 位成员、{dateCount} 个日期，共创建{' '}
+              <strong>{total}</strong> 条记录，每条 {hours} 小时。
+            </span>
+          </p>
+        ) : null}
+        {!isEditing && duplicates.length > 0 ? (
+          <p className="ot-batch-preview is-warn">
+            <Icon name="flag" size={13} />
+            <span>
+              {duplicates
+                .map((memberId) => members.find((member) => member.id === memberId)?.name ?? '')
+                .filter(Boolean)
+                .join('、')}
+              在所选日期已有加班记录，保存后会再新增一条。
+            </span>
+          </p>
+        ) : null}
         {status === 'absent' ? (
           <label className="team-form-field">
             <span>未出勤原因（必填）</span>
@@ -2341,7 +2817,7 @@ function OvertimeModal({
               placeholder="例如：临时发烧请假、临时调休、家里有事…"
             />
             <span className="team-form-counter">
-              {reasonCount}/{OVERTIME_ABSENCE_REASON_MAX} 字
+              {Array.from(absenceReason).length}/{OVERTIME_ABSENCE_REASON_MAX} 字
             </span>
           </label>
         ) : null}
@@ -2362,12 +2838,14 @@ function OvertimeModal({
 }
 
 function AbsenceReasonModal({
-  record,
+  records,
   memberName,
   onClose,
   onSubmit,
 }: {
-  record: OvertimeRecord | null;
+  /** 待标记未出勤的记录：一条来自行内操作，多条来自批量选择；null 表示关闭 */
+  records: OvertimeRecord[] | null;
+  /** 只有一条记录时用于标题的成员名 */
   memberName: string;
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
@@ -2375,17 +2853,21 @@ function AbsenceReasonModal({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 以记录 id 列表为准：快照刷新带来的新数组引用不应清掉正在输入的原因
+  const targetKey = records?.map((item) => item.id).join(',') ?? '';
 
   useEffect(() => {
-    if (!record) return;
-    setReason(record.absenceReason);
+    if (!targetKey) return;
+    // 多条记录各有各的原因时留空，避免把某一条的原因误套到整批
+    setReason(records && records.length === 1 ? records[0].absenceReason : '');
     setBusy(false);
     setError(null);
-  }, [record]);
+  }, [targetKey]);
 
-  if (!record) return null;
+  if (!records || records.length === 0) return null;
 
-  const reasonCount = Array.from(reason).length;
+  const isSingle = records.length === 1;
+  const single = isSingle ? records[0] : null;
 
   const submit = async () => {
     if (busy) return;
@@ -2405,7 +2887,7 @@ function AbsenceReasonModal({
 
   return (
     <Modal
-      title={`标记未出勤 · ${memberName}`}
+      title={single ? `标记未出勤 · ${memberName}` : `标记未出勤 · ${records.length} 条记录`}
       onClose={() => (busy ? undefined : onClose())}
       footer={
         <>
@@ -2413,15 +2895,16 @@ function AbsenceReasonModal({
             取消
           </button>
           <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? '保存中…' : '确认未出勤'}
+            {busy ? '保存中…' : single ? '确认未出勤' : `将 ${records.length} 条标为未出勤`}
           </button>
         </>
       }
     >
       <div className="team-form">
         <p className="team-absence-hint">
-          排班日期 {formatDate(record.date)} · 排班 {record.hours} 小时。未出勤记录不计入加班工时，
-          原因会保留在这条记录上，便于事后追溯。
+          {single
+            ? `排班日期 ${formatDate(single.date)} · 排班 ${single.hours} 小时。未出勤记录不计入加班工时，原因会保留在这条记录上，便于事后追溯。`
+            : `将把这 ${records.length} 条加班记录标为未出勤，并共用下面这一条原因。未出勤记录不计入加班工时。`}
         </p>
         <label className="team-form-field">
           <span>未出勤原因（必填）</span>
@@ -2435,7 +2918,7 @@ function AbsenceReasonModal({
             autoFocus
           />
           <span className="team-form-counter">
-            {reasonCount}/{OVERTIME_ABSENCE_REASON_MAX} 字
+            {Array.from(reason).length}/{OVERTIME_ABSENCE_REASON_MAX} 字
           </span>
         </label>
         {error ? <p className="team-form-error">{error}</p> : null}

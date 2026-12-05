@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeMembers,
   formatLeaveDays,
+  groupSelectionState,
   isWeekend,
   lastMonthKeys,
   leaveCalendarGrid,
@@ -19,10 +20,13 @@ import {
   OVERTIME_ABSENCE_REASON_MAX,
   overtimeAbsenceCount,
   overtimeAbsenceCountInMonth,
+  overtimeBatchCount,
   overtimeByMemberMonth,
   overtimeDoneHours,
   overtimeHoursInMonth,
   overtimeHoursPerMonth,
+  overtimeMembersAlreadyScheduled,
+  overtimeRecordsAffectedByStatus,
   overtimeStatusLabel,
   performanceByMember,
   performanceByMonth,
@@ -42,6 +46,8 @@ import {
   tenureOverlapsRange,
   tenureSummariesGroupedByRole,
   tenureSummaryForProject,
+  toggleGroupSelection,
+  upcomingWeekendDays,
   validateLeaveDays,
   validateLeaveInput,
   validateLeaveRange,
@@ -675,5 +681,107 @@ describe('chart aggregations (V0.17.0)', () => {
       leave('2', 'p1', 'b', '2026-10-05', '2026-10-06', 1.5),
     ]);
     expect(lv.get('2026-10')).toBe(4.5);
+  });
+});
+
+describe('overtime batch helpers', () => {
+  it('最近周末：周一起算的一周里，本周六日在前、下周六日在后', () => {
+    // 2026-12-07 是周一
+    expect(upcomingWeekendDays('2026-12-07', 1)).toEqual([
+      { date: '2026-12-12', label: '本周六', relative: true },
+      { date: '2026-12-13', label: '本周日', relative: true },
+      { date: '2026-12-19', label: '下周六', relative: true },
+      { date: '2026-12-20', label: '下周日', relative: true },
+    ]);
+  });
+
+  it('最近周末：今天 / 明天优先，再往后只写到下周', () => {
+    // 2026-12-06 是周日：今天算在内，下一个周六已属下周
+    expect(upcomingWeekendDays('2026-12-06', 1)).toEqual([
+      { date: '2026-12-06', label: '今天', relative: true },
+      { date: '2026-12-12', label: '下周六', relative: true },
+      { date: '2026-12-13', label: '下周日', relative: true },
+      { date: '2026-12-19', label: '12月19日 周六', relative: false },
+    ]);
+    // 2026-12-11 是周五：明天是周六，后天周日仍在本周
+    expect(upcomingWeekendDays('2026-12-11', 1, 3).map((item) => item.label)).toEqual([
+      '明天',
+      '本周日',
+      '下周六',
+    ]);
+  });
+
+  it('最近周末：周日起算的一周，周日归属下一周', () => {
+    // 周一起算时 12-13 是「本周日」；周日起算时它开启新的一周
+    expect(upcomingWeekendDays('2026-12-07', 0, 4).map((item) => item.label)).toEqual([
+      '本周六',
+      '下周日',
+      '下周六',
+      '12月20日 周日',
+    ]);
+  });
+
+  it('批量条数 = 去重成员 × 去重的非空日期', () => {
+    expect(overtimeBatchCount(['a', 'b', 'a'], ['2026-12-05', ' 2026-12-05 ', ''])).toBe(2);
+    expect(overtimeBatchCount([], ['2026-12-05'])).toBe(0);
+    expect(overtimeBatchCount(['a'], [])).toBe(0);
+  });
+
+  it('找出在所选日期已有记录的成员，按 memberIds 顺序去重', () => {
+    const records = [
+      overtime('1', 'p1', 'a', '2026-12-05', 8, 'planned'),
+      overtime('2', 'p1', 'b', '2026-12-06', 8, 'done'),
+      overtime('3', 'p1', 'c', '2026-11-28', 8),
+    ];
+    expect(overtimeMembersAlreadyScheduled(records, ['c', 'b', 'a'], ['2026-12-05'])).toEqual(['a']);
+    expect(overtimeMembersAlreadyScheduled(records, ['a', 'b', 'c'], ['2026-12-05', '2026-12-06'])).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(
+      overtimeMembersAlreadyScheduled(records, ['a', 'a', 'c'], ['2026-12-05', '2026-11-28']),
+    ).toEqual(['a', 'c']);
+    expect(overtimeMembersAlreadyScheduled(records, ['a', 'c'], ['2026-12-06'])).toEqual([]);
+  });
+
+  it('批量改状态只统计会变化的记录', () => {
+    const records = [
+      overtime('1', 'p1', 'a', '2026-12-05', 8, 'planned'),
+      overtime('2', 'p1', 'b', '2026-12-05', 8, 'done'),
+      overtime('3', 'p1', 'c', '2026-12-05', 8, 'absent', '临时调休'),
+    ];
+    expect(overtimeRecordsAffectedByStatus(records, 'done').map((item) => item.id)).toEqual([
+      '1',
+      '3',
+    ]);
+    expect(overtimeRecordsAffectedByStatus(records, 'planned').map((item) => item.id)).toEqual([
+      '2',
+      '3',
+    ]);
+    // 未出勤：排班与已出勤都要改；已是未出勤且原因相同的才算没变化
+    expect(overtimeRecordsAffectedByStatus(records, 'absent', '临时调休')).toHaveLength(2);
+    expect(overtimeRecordsAffectedByStatus(records, 'absent', '别的原因')).toHaveLength(3);
+    expect(overtimeRecordsAffectedByStatus([], 'done')).toEqual([]);
+  });
+
+  it('分组选中态与整组切换', () => {
+    expect(groupSelectionState(new Set(), [])).toBe('none');
+    expect(groupSelectionState(new Set(['x']), ['a', 'b'])).toBe('none');
+    expect(groupSelectionState(new Set(['a']), ['a', 'b'])).toBe('some');
+    expect(groupSelectionState(new Set(['a', 'b']), ['a', 'b'])).toBe('all');
+
+    // 未全选 → 整组选中，组外的选择保留
+    const selected = toggleGroupSelection(new Set(['z']), ['a', 'b']);
+    expect([...selected].sort()).toEqual(['a', 'b', 'z']);
+    expect(groupSelectionState(selected, ['a', 'b'])).toBe('all');
+    // 已全选 → 整组取消
+    const cleared = toggleGroupSelection(selected, ['a', 'b']);
+    expect([...cleared]).toEqual(['z']);
+    // 部分选中 → 补齐为全选
+    expect([...toggleGroupSelection(new Set(['a']), ['a', 'b'])]).toEqual(['a', 'b']);
+    // 不改原集合
+    const original = new Set(['a']);
+    toggleGroupSelection(original, ['a', 'b']);
+    expect([...original]).toEqual(['a']);
   });
 });

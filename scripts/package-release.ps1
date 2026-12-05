@@ -59,7 +59,8 @@ try {
 
     # 单引号字符串里的反引号是普通字符，直接写进 Markdown 行模板
     $row = '| V{0} | `release/tideline-{0}-win64-setup.exe` | {1} MiB | `{2}` |' -f $version, $sizeMb, $hash
-    $pattern = '^\| V' + [regex]::Escape($version) + '\s'
+    # 文档后面还有一张 Linux 校验值表：只认 Windows 安装包的行，新行才会接在 Windows 表末尾
+    $pattern = '^\| V' + [regex]::Escape($version) + '\s.*-win64-setup\.exe'
 
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($line in [System.IO.File]::ReadAllLines($docPath)) { $lines.Add($line) }
@@ -68,7 +69,7 @@ try {
     $lastRow = -1
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match $pattern) { $target = $i }
-        if ($lines[$i] -match '^\| V\d') { $lastRow = $i }
+        if ($lines[$i] -match '^\| V\d.*-win64-setup\.exe') { $lastRow = $i }
     }
 
     if ($target -ge 0) {

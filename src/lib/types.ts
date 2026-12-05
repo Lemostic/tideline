@@ -594,6 +594,29 @@ export type OvertimePatch = Partial<
   Pick<OvertimeRecord, 'memberId' | 'date' | 'hours' | 'status' | 'absenceReason' | 'note'>
 >;
 
+/** 批量创建周末加班：每位成员 × 每个日期各一条，整批同一事务写入（全有或全无） */
+export interface NewOvertimeBatchInput {
+  memberIds: string[];
+  /** YYYY-MM-DD，允许多个日期 */
+  dates: string[];
+  hours: number;
+  status?: OvertimeStatus;
+  absenceReason?: string;
+  note?: string;
+}
+
+/** 批量切换出勤状态：一批记录切到同一状态，未出勤共用一条原因 */
+export interface OvertimeStatusBatchInput {
+  ids: string[];
+  status: OvertimeStatus;
+  absenceReason?: string;
+}
+
+/** 按一批 id 操作加班记录（批量删除） */
+export interface OvertimeIdsInput {
+  ids: string[];
+}
+
 export interface NewPerformanceInput {
   memberId: string;
   date: string;

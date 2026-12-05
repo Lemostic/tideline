@@ -14,12 +14,17 @@ $pkgJson = [System.IO.File]::ReadAllText((Join-Path $root 'package.json'), (New-
 $version = ($pkgJson | ConvertFrom-Json).version
 if ($env:PKG_HOOK_FAKE_VERSION) { $version = $env:PKG_HOOK_FAKE_VERSION }
 
-# 2. 最近一次打包的版本:校验值表最后一行 | Vx.y.z |
+# 2. 最近一次打出 Windows 安装包的版本:只看校验值表里的 Windows 安装包行,取其中最高的版本号。
+#    文档末尾还有一张 Linux 校验值表,按"最后一行"取会把 Linux 版本当成本机打包版本,导致反复重打。
 $lastPackaged = $null
 $docPath = Join-Path $root 'docs\发布与签名.md'
 foreach ($line in [System.IO.File]::ReadAllLines($docPath)) {
-    if ($line -match '^\| V(\d+\.\d+\.\d+)\s') { $lastPackaged = $matches[1] }
+    if ($line -match '^\| V(\d+\.\d+\.\d+)\s.*-win64-setup\.exe') {
+        $packed = [version]$matches[1]
+        if ($null -eq $lastPackaged -or $packed -gt $lastPackaged) { $lastPackaged = $packed }
+    }
 }
+if ($null -ne $lastPackaged) { $lastPackaged = $lastPackaged.ToString() }
 
 if ($env:PKG_HOOK_DRY -eq '1') {
     Write-Host "current=$version lastPackaged=$lastPackaged"

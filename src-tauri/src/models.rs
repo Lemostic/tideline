@@ -1539,6 +1539,38 @@ pub struct NewOvertimeInput {
     pub note: Option<String>,
 }
 
+/// 批量创建周末加班：每位成员 × 每个日期各生成一条记录，整批同一事务写入（全有或全无）。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewOvertimeBatchInput {
+    pub member_ids: Vec<String>,
+    pub dates: Vec<String>,
+    pub hours: f64,
+    #[serde(default)]
+    pub status: Option<OvertimeStatus>,
+    #[serde(default)]
+    pub absence_reason: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// 批量切换出勤状态：一批记录切到同一状态，未出勤共用一条原因。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OvertimeStatusBatchInput {
+    pub ids: Vec<String>,
+    pub status: OvertimeStatus,
+    #[serde(default)]
+    pub absence_reason: Option<String>,
+}
+
+/// 按一批 id 操作加班记录（批量删除）。
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OvertimeIdsInput {
+    pub ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OvertimePatch {

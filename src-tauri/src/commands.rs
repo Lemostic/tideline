@@ -435,6 +435,30 @@ pub fn delete_overtime(db: State<'_, Db>, input: IdInput) -> CmdResult<()> {
 }
 
 #[tauri::command]
+pub fn create_overtime_batch(
+    db: State<'_, Db>,
+    input: NewOvertimeBatchInput,
+) -> CmdResult<Vec<OvertimeRecord>> {
+    let mut conn = db.lock()?;
+    repo::create_overtime_batch(&mut conn, input)
+}
+
+#[tauri::command]
+pub fn update_overtime_status_batch(
+    db: State<'_, Db>,
+    input: OvertimeStatusBatchInput,
+) -> CmdResult<Vec<OvertimeRecord>> {
+    let mut conn = db.lock()?;
+    repo::update_overtime_status_batch(&mut conn, input)
+}
+
+#[tauri::command]
+pub fn delete_overtime_batch(db: State<'_, Db>, input: OvertimeIdsInput) -> CmdResult<()> {
+    let mut conn = db.lock()?;
+    repo::delete_overtime_batch(&mut conn, input)
+}
+
+#[tauri::command]
 pub fn create_performance(
     db: State<'_, Db>,
     input: NewPerformanceInput,

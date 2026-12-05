@@ -86,6 +86,7 @@ import type {
   NewGoalInput,
   NewLeaveInput,
   NewListInput,
+  NewOvertimeBatchInput,
   NewOvertimeInput,
   NewPerformanceInput,
   NewProjectInput,
@@ -97,9 +98,11 @@ import type {
   NotificationSettings,
   NotificationSettingsInput,
   PickedTextFile,
+  OvertimeIdsInput,
   OvertimePatch,
   OvertimeRecord,
   OvertimeStatus,
+  OvertimeStatusBatchInput,
   PerformanceCategory,
   PerformancePatch,
   PerformanceRecord,
@@ -218,6 +221,11 @@ export interface TidelineApi {
   createOvertime(input: NewOvertimeInput): Promise<OvertimeRecord>;
   updateOvertime(input: { id: string; patch: OvertimePatch }): Promise<OvertimeRecord>;
   deleteOvertime(input: IdInput): Promise<void>;
+  /** 批量创建：成员 × 日期，整批全有或全无；返回按「日期 → 成员」排好的记录 */
+  createOvertimeBatch(input: NewOvertimeBatchInput): Promise<OvertimeRecord[]>;
+  /** 批量切换出勤状态；只返回真正改动过的记录（已是目标状态的跳过） */
+  updateOvertimeStatusBatch(input: OvertimeStatusBatchInput): Promise<OvertimeRecord[]>;
+  deleteOvertimeBatch(input: OvertimeIdsInput): Promise<void>;
   createPerformance(input: NewPerformanceInput): Promise<PerformanceRecord>;
   updatePerformance(input: { id: string; patch: PerformancePatch }): Promise<PerformanceRecord>;
   deletePerformance(input: IdInput): Promise<void>;
@@ -340,6 +348,10 @@ const tauriApi: TidelineApi = {
   createOvertime: (input) => invoke<OvertimeRecord>('create_overtime', { input }),
   updateOvertime: (input) => invoke<OvertimeRecord>('update_overtime', { input }),
   deleteOvertime: (input) => invoke<void>('delete_overtime', { input }),
+  createOvertimeBatch: (input) => invoke<OvertimeRecord[]>('create_overtime_batch', { input }),
+  updateOvertimeStatusBatch: (input) =>
+    invoke<OvertimeRecord[]>('update_overtime_status_batch', { input }),
+  deleteOvertimeBatch: (input) => invoke<void>('delete_overtime_batch', { input }),
   createPerformance: (input) => invoke<PerformanceRecord>('create_performance', { input }),
   updatePerformance: (input) => invoke<PerformanceRecord>('update_performance', { input }),
   deletePerformance: (input) => invoke<void>('delete_performance', { input }),
@@ -2643,6 +2655,76 @@ const localApi: TidelineApi = {
   async deleteOvertime({ id }) {
     const db = loadLocalDb();
     db.overtimeRecords = db.overtimeRecords.filter((record) => record.id !== id);
+    saveLocalDb(db);
+  },
+
+  async createOvertimeBatch(input) {
+    const db = loadLocalDb();
+    // loadLocalDb 每次都是一份新拷贝：全部校验通过前不落盘，等同事务的全有或全无
+    const memberIds = [...new Set(input.memberIds)];
+    const dates = [...new Set(input.dates.map((date) => date.trim()).filter(Boolean))];
+    if (memberIds.length === 0) throw new Error('请至少选择一位成员');
+    if (dates.length === 0) throw new Error('请选择加班日期');
+    if (!Number.isFinite(input.hours) || input.hours <= 0) {
+      throw new Error('加班时长必须大于 0');
+    }
+    const status = normalizeOvertimeStatus(input.status);
+    const absenceReason = normalizeOvertimeAbsenceReason(status, input.absenceReason ?? '');
+    const absenceError = validateOvertimeAbsenceReason(status, absenceReason);
+    if (absenceError) throw new Error(absenceError);
+    const members = memberIds.map((memberId) => requireTeamMember(db, memberId));
+    const now = nowISO();
+    // 与 Rust 侧一致：日期在外、成员在内，同一天的人排在一起
+    const records = dates.flatMap((date) =>
+      members.map(
+        (member): OvertimeRecord => ({
+          id: createId('ot'),
+          projectId: member.projectId,
+          memberId: member.id,
+          date,
+          hours: Math.round(input.hours * 10) / 10,
+          status,
+          absenceReason,
+          note: input.note ?? '',
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ),
+    );
+    db.overtimeRecords.push(...records);
+    saveLocalDb(db);
+    return records;
+  },
+
+  async updateOvertimeStatusBatch({ ids, status, absenceReason }) {
+    const db = loadLocalDb();
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) throw new Error('请先选择加班记录');
+    const nextStatus = normalizeOvertimeStatus(status);
+    const nextReason = normalizeOvertimeAbsenceReason(nextStatus, absenceReason ?? '');
+    const absenceError = validateOvertimeAbsenceReason(nextStatus, nextReason);
+    if (absenceError) throw new Error(absenceError);
+    const changed: OvertimeRecord[] = [];
+    for (const id of uniqueIds) {
+      const record = db.overtimeRecords.find((item) => item.id === id);
+      // 已删除的忽略；已是目标状态（原因也相同）的不改动
+      if (!record || (record.status === nextStatus && record.absenceReason === nextReason)) {
+        continue;
+      }
+      record.status = nextStatus;
+      record.absenceReason = nextReason;
+      record.updatedAt = nowISO();
+      changed.push(record);
+    }
+    if (changed.length > 0) saveLocalDb(db);
+    return changed;
+  },
+
+  async deleteOvertimeBatch({ ids }) {
+    const uniqueIds = new Set(ids);
+    if (uniqueIds.size === 0) throw new Error('请先选择加班记录');
+    const db = loadLocalDb();
+    db.overtimeRecords = db.overtimeRecords.filter((record) => !uniqueIds.has(record.id));
     saveLocalDb(db);
   },
 
