@@ -35,12 +35,16 @@ import '../styles/task-drawer.css';
 const MAX_LABELS = 10;
 const MAX_LABEL_LENGTH = 12;
 
+/** 关系类型下拉是紧凑小控件，AppSelect 默认 width:100%，这里给定固定宽度避免撑满整行。 */
+const RELATION_TYPE_SELECT_WIDTH = 84;
+
 type DescriptionMode = 'edit' | 'preview';
 
 /**
- * 任务详情弹窗：看板视图 / 我的任务 / 搜索栏共用，居中显示并保持 4:3 比例。
+ * 任务详情弹窗：看板视图 / 我的任务 / 搜索栏共用，居中显示。
+ * 布局为「左主区 + 右属性栏」：标题、描述、子任务、任务关系、活动在左侧；
+ * 列表/状态/优先级/日期/工时/颜色/自定义字段/标签/重复任务收进右侧属性栏。
  * 字段改动采用「失焦或按钮点击时保存」，不做输入级防抖，保证本地写入干脆可靠。
- * 子任务、标签、开始日期是 V0.2 新增字段，全部即时写回本地快照。
  */
 export function TaskDrawer() {
   const navigate = useNavigate();
@@ -461,705 +465,716 @@ export function TaskDrawer() {
         </div>
 
         <div className="drawer-body">
-          <div>
-            {breadcrumb.length > 1 ? (
-              <nav className="td-tree-crumb" aria-label="任务层级">
-                {breadcrumb.map((node, index) => (
-                  <Fragment key={node.id}>
-                    {index > 0 ? <Icon name="chevron-right" size={11} /> : null}
-                    <button
-                      type="button"
-                      className={node.id === card.id ? 'is-current' : ''}
-                      disabled={node.id === card.id}
-                      title={node.title}
-                      onClick={() => setViewCardId(node.id)}
-                    >
-                      {node.title}
-                    </button>
-                  </Fragment>
-                ))}
-              </nav>
-            ) : null}
-            <div className="drawer-board-crumb">
-              <Icon name="layout-grid" size={13} />
-              <span>{board?.title ?? '未知看板'}</span>
-              <Icon name="chevron-right" size={12} />
-              <span>{lists.find((list) => list.id === card.listId)?.title ?? '未知列表'}</span>
-            </div>
-            <textarea
-              className="drawer-title-input"
-              rows={2}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onBlur={commitTitle}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  // 中文输入法选词时的回车不当作提交
-                  if (event.nativeEvent.isComposing) return;
-                  event.preventDefault();
-                  event.currentTarget.blur();
-                }
-              }}
-              placeholder="任务标题"
-            />
-            <div className="drawer-title-meta">
-              <button
-                className={`task-toggle${card.completed ? ' on' : ''}`}
-                onClick={() => {
-                  const next = !card.completed;
-                  void updateCard(card.id, { completed: next });
-                  notify(next ? '已标记完成' : '已恢复为进行中', next ? 'success' : 'default');
-                  // 子任务没做完就完成父任务时，顺手提醒一句；不拦动作
-                  if (next && subtaskTotal > 0 && subtaskDone < subtaskTotal) {
-                    notify(`还有 ${subtaskTotal - subtaskDone} 个子任务未完成`, 'default');
+          <div className="td-main">
+            <div>
+              {breadcrumb.length > 1 ? (
+                <nav className="td-tree-crumb" aria-label="任务层级">
+                  {breadcrumb.map((node, index) => (
+                    <Fragment key={node.id}>
+                      {index > 0 ? <Icon name="chevron-right" size={11} /> : null}
+                      <button
+                        type="button"
+                        className={node.id === card.id ? 'is-current' : ''}
+                        disabled={node.id === card.id}
+                        title={node.title}
+                        onClick={() => setViewCardId(node.id)}
+                      >
+                        {node.title}
+                      </button>
+                    </Fragment>
+                  ))}
+                </nav>
+              ) : null}
+              <div className="drawer-board-crumb">
+                <Icon name="layout-grid" size={13} />
+                <span>{board?.title ?? '未知看板'}</span>
+                <Icon name="chevron-right" size={12} />
+                <span>{lists.find((list) => list.id === card.listId)?.title ?? '未知列表'}</span>
+              </div>
+              <textarea
+                className="drawer-title-input"
+                rows={2}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                onBlur={commitTitle}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    // 中文输入法选词时的回车不当作提交
+                    if (event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    event.currentTarget.blur();
                   }
                 }}
-              >
-                <Icon name={card.completed ? 'check-circle' : 'check'} size={13} />
-                {card.completed ? '已完成' : '标记完成'}
-              </button>
-              {overdue ? (
-                <span className="chip chip-danger">
-                  <Icon name="clock" size={11} />
-                  已逾期
-                </span>
-              ) : null}
-              {!card.completed && unfinishedBlockers.length > 0 ? (
-                <span className="chip chip-danger" title="前置任务全部完成后才能顺利推进">
-                  <Icon name="link" size={11} />
-                  被 {unfinishedBlockers.length} 个前置任务阻塞
-                </span>
-              ) : null}
-              <span className="td-created-meta">
-                <Icon name="clock" size={11} />
-                创建 {formatRelativeTime(card.createdAt)} · 更新 {formatRelativeTime(card.updatedAt)}
-              </span>
-            </div>
-            {linkedGoals.length > 0 ? (
-              <div className="drawer-goals">
-                <span className="drawer-goals-label">
-                  <Icon name="target" size={12} />
-                  关联目标
-                </span>
-                {linkedGoals.map((goal) => (
-                  <button
-                    key={goal.id}
-                    type="button"
-                    className="drawer-goal-chip"
-                    title={goal.title}
-                    onClick={() => {
-                      closeCard();
-                      navigate(`/goals/${goal.id}`);
-                    }}
-                  >
-                    {goal.title}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="meta-grid">
-            <div className="meta-row">
-              <div className="meta-label">
-                <Icon name="users" size={14} />
-                所属列表
-              </div>
-              <div className="meta-value">
-                {isSubtask ? (
-                  <span className="td-readonly" title="子任务的列表跟随父任务">
-                    {lists.find((list) => list.id === card.listId)?.title ?? '未知列表'}
-                    <em>跟随父任务</em>
+                placeholder="任务标题"
+              />
+              <div className="drawer-title-meta">
+                <button
+                  className={`task-toggle${card.completed ? ' on' : ''}`}
+                  onClick={() => {
+                    const next = !card.completed;
+                    void updateCard(card.id, { completed: next });
+                    notify(next ? '已标记完成' : '已恢复为进行中', next ? 'success' : 'default');
+                    // 子任务没做完就完成父任务时，顺手提醒一句；不拦动作
+                    if (next && subtaskTotal > 0 && subtaskDone < subtaskTotal) {
+                      notify(`还有 ${subtaskTotal - subtaskDone} 个子任务未完成`, 'default');
+                    }
+                  }}
+                >
+                  <Icon name={card.completed ? 'check-circle' : 'check'} size={13} />
+                  {card.completed ? '已完成' : '标记完成'}
+                </button>
+                {overdue ? (
+                  <span className="chip chip-danger">
+                    <Icon name="clock" size={11} />
+                    已逾期
                   </span>
-                ) : (
-                  <AppSelect
-                    className="select"
-                    value={card.listId}
-                    onChange={(event) => void updateCard(card.id, { listId: event.target.value })}
-                    aria-label="移动到列表"
-                  >
-                    {lists.map((list) => (
-                      <option key={list.id} value={list.id}>
-                        {list.title}
-                      </option>
-                    ))}
-                  </AppSelect>
-                )}
-              </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">
-                <Icon name="check-circle" size={14} />
-                状态
-              </div>
-              <div className="meta-value">
-                <span
-                  className={`td-status ${status.key}`}
-                  title="由完成状态与开始日期自动推导"
-                >
-                  <span className="td-status-dot" />
-                  {status.label}
+                ) : null}
+                {!card.completed && unfinishedBlockers.length > 0 ? (
+                  <span className="chip chip-danger" title="前置任务全部完成后才能顺利推进">
+                    <Icon name="link" size={11} />
+                    被 {unfinishedBlockers.length} 个前置任务阻塞
+                  </span>
+                ) : null}
+                <span className="td-created-meta">
+                  <Icon name="clock" size={11} />
+                  创建 {formatRelativeTime(card.createdAt)} · 更新 {formatRelativeTime(card.updatedAt)}
                 </span>
               </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">
-                <Icon name="gantt" size={14} />
-                开始日期
-              </div>
-              <div className="meta-value">
-                <DatePicker
-                  value={card.startDate ?? ''}
-                  onChange={changeStartDate}
-                  ariaLabel="开始日期"
-                  placeholder="选择开始日期"
-                />
-                {card.startDate ? (
-                  <button
-                    className="btn btn-icon"
-                    onClick={() => changeStartDate('')}
-                    aria-label="清除开始日期"
-                  >
-                    <Icon name="x" size={13} />
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">
-                <Icon name="calendar" size={14} />
-                截止日期
-              </div>
-              <div className="meta-value">
-                <DatePicker
-                  value={card.dueDate ?? ''}
-                  onChange={changeDueDate}
-                  ariaLabel="截止日期"
-                  placeholder="选择截止日期"
-                />
-                {card.dueDate ? (
-                  <button
-                    className="btn btn-icon"
-                    onClick={() => changeDueDate('')}
-                    aria-label="清除截止日期"
-                  >
-                    <Icon name="x" size={13} />
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">预估工时</div>
-              <div className="meta-value">
-                <input
-                  className="input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  aria-label="预估工时（分钟）"
-                  placeholder="分钟"
-                  value={estimatedMinutes}
-                  onChange={(event) => setEstimatedMinutes(event.target.value)}
-                  onBlur={() => commitMinutes('estimatedMinutes', estimatedMinutes)}
-                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-                />
-              </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">实际工时</div>
-              <div className="meta-value">
-                <input
-                  className="input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  aria-label="实际工时（分钟）"
-                  placeholder="分钟"
-                  value={actualMinutes}
-                  onChange={(event) => setActualMinutes(event.target.value)}
-                  onBlur={() => commitMinutes('actualMinutes', actualMinutes)}
-                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-                />
-              </div>
-            </div>
-
-            <div className="meta-row">
-              <div className="meta-label">
-                <Icon name="flag" size={14} />
-                优先级
-              </div>
-              <div className="meta-value">
-                <div className="priority-group">
-                  {PRIORITY_META.map((meta) => (
+              {linkedGoals.length > 0 ? (
+                <div className="drawer-goals">
+                  <span className="drawer-goals-label">
+                    <Icon name="target" size={12} />
+                    关联目标
+                  </span>
+                  {linkedGoals.map((goal) => (
                     <button
-                      key={meta.key}
-                      className={`priority-btn${card.priority === meta.key ? ' active' : ''}`}
-                      onClick={() => setPriority(card.priority === meta.key ? null : meta.key)}
+                      key={goal.id}
+                      type="button"
+                      className="drawer-goal-chip"
+                      title={goal.title}
+                      onClick={() => {
+                        closeCard();
+                        navigate(`/goals/${goal.id}`);
+                      }}
                     >
-                      <span className="dot" style={{ background: meta.color }} />
-                      {meta.label}
+                      {goal.title}
                     </button>
                   ))}
-                  <button
-                    className={`priority-btn${card.priority === null ? ' active' : ''}`}
-                    onClick={() => setPriority(null)}
-                  >
-                    无
-                  </button>
                 </div>
-              </div>
-            </div>
-
-            {!isSubtask ? (
-              <div className="meta-row">
-                <div className="meta-label">
-                  <Icon name="flag" size={14} />
-                  卡片颜色
-                </div>
-                <div className="meta-value">
-                  <div className="card-accent-group">
-                    <button
-                      type="button"
-                      className={`card-accent-none${!card.accent ? ' active' : ''}`}
-                      onClick={() => void updateCard(card.id, { accent: null })}
-                      title="默认样式"
-                    >
-                      默认
-                    </button>
-                    {BOARD_COLORS.map((color) => (
-                      <button
-                        key={color.key}
-                        type="button"
-                        className={`card-accent-swatch${card.accent === color.key ? ' active' : ''}`}
-                        style={{ background: color.value }}
-                        title={color.label}
-                        aria-label={`卡片颜色：${color.label}`}
-                        aria-pressed={card.accent === color.key}
-                        onClick={() => void updateCard(card.id, { accent: color.key })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {rangeNote || invalidRange ? (
-            <div className={`td-note${invalidRange ? ' warn' : ''}`} role="status">
-              <Icon name="info" size={13} />
-              <span>
-                {invalidRange
-                  ? '开始日期晚于截止日期，甘特条会显示异常，请调整其中一项'
-                  : rangeNote}
-              </span>
-            </div>
-          ) : null}
-
-          <div className="td-section">
-            <div className="td-section-head">
-              <div className="drawer-section-title">
-                <Icon name="link" size={13} />
-                任务关系
-              </div>
-              {blockers.length > 0 ? (
-                <span className="td-progress-value">
-                  {blockers.length - unfinishedBlockers.length} / {blockers.length} 前置已完成
-                </span>
               ) : null}
             </div>
 
-            {relationRows.length > 0 ? (
-              <ul className="td-dependencies">
-                {relationRows.map((row) => {
-                  const meta = relationMeta(row.type);
-                  const blocking = row.type === 'blocks';
-                  const done = blocking && row.card.completed;
-                  return (
-                    <li
-                      className={`td-dependency${done ? ' is-done' : ''}${blocking ? '' : ' is-soft'}`}
-                      key={row.id}
-                    >
-                      <Icon
-                        name={blocking ? (done ? 'check-circle' : 'clock') : 'link'}
-                        size={13}
-                        className="td-dependency-icon"
-                      />
-                      <span className="td-dependency-title" title={row.card.title}>
-                        {row.card.title}
-                      </span>
-                      <AppSelect
-                        className="td-dependency-type"
-                        value={row.type}
-                        aria-label={`${row.card.title} 的关系类型`}
-                        title={meta.hint}
-                        onChange={(event) =>
-                          changeRelationType(row.id, event.target.value as RelationType)
-                        }
-                      >
-                        {RELATION_META.map((item) => (
-                          <option key={item.key} value={item.key}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </AppSelect>
-                      {done ? <span className="td-dependency-state">已完成</span> : null}
-                      <button
-                        type="button"
-                        className="td-dependency-remove"
-                        aria-label={`移除关系：${row.card.title}`}
-                        title="移除关系"
-                        onClick={() => removeRelation(row.id)}
-                      >
-                        <Icon name="x" size={11} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="td-dependency-empty">
-                暂无任务关系。添加前置后，目标未完成时本任务会显示阻塞提示。
-              </p>
-            )}
-
-            {unfinishedBlockers.length > 0 ? (
-              <p className="td-dependency-warn">
-                <Icon name="info" size={12} />
-                还有 {unfinishedBlockers.length} 个前置任务未完成
-              </p>
-            ) : null}
-
-            {dependencyOptions.length > 0 ? (
-              <div className="td-dependency-add-row">
-                <AppSelect
-                  className="td-dependency-type"
-                  value={relationPickType}
-                  aria-label="新关系类型"
-                  onChange={(event) => setRelationPickType(event.target.value as RelationType)}
-                >
-                  {RELATION_META.map((item) => (
-                    <option key={item.key} value={item.key}>
-                      {item.label}
-                    </option>
-                  ))}
-                </AppSelect>
-                <label className="td-dependency-add">
-                  <Icon name="plus" size={12} />
-                  <AppSelect
-                    value={dependencyPick}
-                    aria-label="添加任务关系"
-                    onChange={(event) => addRelation(event.target.value, relationPickType)}
-                  >
-                    <option value="">添加任务关系…</option>
-                    {sameBoardOptions.map((candidate) => (
-                      <option key={candidate.id} value={candidate.id}>
-                        {candidate.title}
-                      </option>
-                    ))}
-                    {otherBoardOptions.length > 0 ? (
-                      <optgroup label="其它看板">
-                        {otherBoardOptions.map((candidate) => (
-                          <option key={candidate.id} value={candidate.id}>
-                            {candidate.title}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </AppSelect>
-                </label>
-              </div>
-            ) : (
-              <p className="td-dependency-empty">当前没有可关联的任务。</p>
-            )}
-          </div>
-
-          {boardFields.length > 0 ? (
             <div className="td-section">
               <div className="td-section-head">
                 <div className="drawer-section-title">
-                  <Icon name="sliders" size={13} />
-                  自定义字段
+                  <Icon name="file-text" size={13} />
+                  描述
+                </div>
+                <div className="td-seg" role="tablist" aria-label="描述模式">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={descriptionMode === 'edit'}
+                    className={descriptionMode === 'edit' ? 'on' : ''}
+                    onClick={() => setDescriptionMode('edit')}
+                  >
+                    <Icon name="pencil" size={11} />
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={descriptionMode === 'preview'}
+                    className={descriptionMode === 'preview' ? 'on' : ''}
+                    onClick={openPreview}
+                  >
+                    <Icon name="eye" size={12} />
+                    预览
+                  </button>
                 </div>
               </div>
-              <div className="td-custom-fields">
-                {boardFields.map((field) => {
-                  const current = fieldValueMap.get(field.id);
-                  return (
-                    <label className="td-custom-field" key={field.id}>
-                      <span className="td-custom-field-name" title={field.name}>
-                        {field.name}
-                      </span>
-                      {field.fieldType === 'select' ? (
+
+              {descriptionMode === 'edit' ? (
+                <>
+                  <textarea
+                    className="textarea drawer-desc"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    onBlur={commitDescription}
+                    placeholder="补充背景、验收标准、参考链接……支持 Markdown"
+                  />
+                  <p className="td-md-hint">
+                    支持 <code>**粗体**</code> <code>*斜体*</code> <code>- 列表</code>{' '}
+                    <code>`代码`</code> <code>[链接](https://…)</code>，失焦自动保存
+                  </p>
+                </>
+              ) : isBlankMarkdown(description) ? (
+                <div className="td-md-empty">还没有描述。切回「编辑」写下背景、验收标准或参考链接。</div>
+              ) : (
+                <div
+                  className="td-md"
+                  // renderMarkdown 会先转义 HTML，只放行 http(s) 链接，可安全插入
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(description) }}
+                />
+              )}
+            </div>
+
+            <div className="td-section">
+              <div className="td-section-head">
+                <div className="drawer-section-title">
+                  <Icon name="list" size={13} />
+                  子任务
+                </div>
+                {subtaskTotal > 0 ? (
+                  <div
+                    className="td-progress-track"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={subtaskTotal}
+                    aria-valuenow={subtaskDone}
+                    aria-label="子任务完成进度"
+                  >
+                    <div
+                      className={`td-progress-fill${allSubtasksDone ? ' is-full' : ''}`}
+                      style={{ width: `${subtaskPercent}%` }}
+                    />
+                  </div>
+                ) : null}
+                {subtaskTotal > 0 ? (
+                  <span className={`td-progress-value${allSubtasksDone ? ' is-full' : ''}`}>
+                    {`${subtaskDone} / ${subtaskTotal} · ${subtaskPercent}%`}
+                  </span>
+                ) : null}
+              </div>
+
+              {subtaskTotal > 0 ? (
+                <ul className="td-subtasks">
+                  {renderTreeRows(card.id, 0)}
+                </ul>
+              ) : (
+                <p className="td-subtasks-empty">
+                  <Icon name="list" size={13} />
+                  暂无子任务，先添加第一步，把任务拆成能完成的小动作。
+                </p>
+              )}
+
+              <div className="td-add-row">
+                <input
+                  ref={subtaskInputRef}
+                  className="td-add-input"
+                  value={subtaskDraft}
+                  onChange={(event) => setSubtaskDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      submitSubtask();
+                    } else if (event.key === 'Escape') {
+                      event.stopPropagation();
+                      setSubtaskDraft('');
+                    }
+                  }}
+                  placeholder={subtaskTotal > 0 ? '继续添加子任务，回车保存' : '拆出第一步，回车保存'}
+                  maxLength={120}
+                  aria-label="添加子任务"
+                />
+                <button
+                  type="button"
+                  className="td-add-btn"
+                  onClick={submitSubtask}
+                  disabled={!subtaskDraft.trim()}
+                  aria-label="添加子任务"
+                  title="添加子任务"
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="td-section">
+              <div className="td-section-head">
+                <div className="drawer-section-title">
+                  <Icon name="link" size={13} />
+                  任务关系
+                </div>
+                {blockers.length > 0 ? (
+                  <span className="td-progress-value">
+                    {blockers.length - unfinishedBlockers.length} / {blockers.length} 前置已完成
+                  </span>
+                ) : null}
+              </div>
+
+              {relationRows.length > 0 ? (
+                <ul className="td-dependencies">
+                  {relationRows.map((row) => {
+                    const meta = relationMeta(row.type);
+                    const blocking = row.type === 'blocks';
+                    const done = blocking && row.card.completed;
+                    return (
+                      <li
+                        className={`td-dependency${done ? ' is-done' : ''}${blocking ? '' : ' is-soft'}`}
+                        key={row.id}
+                      >
+                        <Icon
+                          name={blocking ? (done ? 'check-circle' : 'clock') : 'link'}
+                          size={13}
+                          className="td-dependency-icon"
+                        />
+                        <span className="td-dependency-title" title={row.card.title}>
+                          {row.card.title}
+                        </span>
                         <AppSelect
-                          className="td-custom-field-select"
-                          value={current?.valueText ?? ''}
-                          aria-label={`${field.name} 取值`}
+                          className="td-dependency-type"
+                          style={{ width: RELATION_TYPE_SELECT_WIDTH }}
+                          value={row.type}
+                          aria-label={`${row.card.title} 的关系类型`}
+                          title={meta.hint}
                           onChange={(event) =>
-                            changeFieldValue(field, event.target.value || null)
+                            changeRelationType(row.id, event.target.value as RelationType)
                           }
                         >
-                          <option value="">未设置</option>
-                          {field.options.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
+                          {RELATION_META.map((item) => (
+                            <option key={item.key} value={item.key}>
+                              {item.label}
                             </option>
                           ))}
                         </AppSelect>
-                      ) : (
-                        <input
-                          className="td-custom-field-input"
-                          type="number"
-                          value={current?.valueNumber ?? ''}
-                          placeholder="未设置"
-                          aria-label={`${field.name} 取值`}
-                          onChange={(event) => {
-                            const raw = event.target.value.trim();
-                            if (raw === '') {
-                              changeFieldValue(field, null);
-                              return;
-                            }
-                            const parsed = Number(raw);
-                            if (!Number.isFinite(parsed)) return;
-                            changeFieldValue(field, parsed);
-                          }}
-                        />
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
+                        {done ? <span className="td-dependency-state">已完成</span> : null}
+                        <button
+                          type="button"
+                          className="td-dependency-remove"
+                          aria-label={`移除关系：${row.card.title}`}
+                          title="移除关系"
+                          onClick={() => removeRelation(row.id)}
+                        >
+                          <Icon name="x" size={11} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="td-dependency-empty">
+                  暂无任务关系。添加前置后，目标未完成时本任务会显示阻塞提示。
+                </p>
+              )}
 
-          <div className="td-section">
-            <div className="td-section-head">
-              <div className="drawer-section-title">
-                <Icon name="list" size={13} />
-                子任务
-              </div>
-              {subtaskTotal > 0 ? (
-                <span className={`td-progress-value${allSubtasksDone ? ' is-full' : ''}`}>
-                  {`${subtaskDone} / ${subtaskTotal} · ${subtaskPercent}%`}
+              {unfinishedBlockers.length > 0 ? (
+                <p className="td-dependency-warn">
+                  <Icon name="info" size={12} />
+                  还有 {unfinishedBlockers.length} 个前置任务未完成
+                </p>
+              ) : null}
+
+              {dependencyOptions.length > 0 ? (
+                <div className="td-dependency-add-row">
+                  <AppSelect
+                    className="td-dependency-type"
+                    style={{ width: RELATION_TYPE_SELECT_WIDTH }}
+                    value={relationPickType}
+                    aria-label="新关系类型"
+                    onChange={(event) => setRelationPickType(event.target.value as RelationType)}
+                  >
+                    {RELATION_META.map((item) => (
+                      <option key={item.key} value={item.key}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </AppSelect>
+                  <label className="td-dependency-add">
+                    <Icon name="plus" size={12} />
+                    <AppSelect
+                      value={dependencyPick}
+                      aria-label="添加任务关系"
+                      onChange={(event) => addRelation(event.target.value, relationPickType)}
+                    >
+                      <option value="">添加任务关系…</option>
+                      {sameBoardOptions.map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                          {candidate.title}
+                        </option>
+                      ))}
+                      {otherBoardOptions.length > 0 ? (
+                        <optgroup label="其它看板">
+                          {otherBoardOptions.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                              {candidate.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                    </AppSelect>
+                  </label>
+                </div>
+              ) : (
+                <p className="td-dependency-empty">当前没有可关联的任务。</p>
+              )}
+            </div>
+
+            <ActivitySection cardId={card.id} />
+          </div>
+
+          <div className="td-rail">
+            {rangeNote || invalidRange ? (
+              <div className={`td-note${invalidRange ? ' warn' : ''}`} role="status">
+                <Icon name="info" size={13} />
+                <span>
+                  {invalidRange
+                    ? '开始日期晚于截止日期，甘特条会显示异常，请调整其中一项'
+                    : rangeNote}
                 </span>
+              </div>
+            ) : null}
+
+            <div className="td-props">
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="users" size={13} />
+                  所属列表
+                </div>
+                <div className="td-prop-value">
+                  {isSubtask ? (
+                    <span className="td-readonly" title="子任务的列表跟随父任务">
+                      {lists.find((list) => list.id === card.listId)?.title ?? '未知列表'}
+                      <em>跟随父任务</em>
+                    </span>
+                  ) : (
+                    <AppSelect
+                      className="select"
+                      value={card.listId}
+                      onChange={(event) => void updateCard(card.id, { listId: event.target.value })}
+                      aria-label="移动到列表"
+                    >
+                      {lists.map((list) => (
+                        <option key={list.id} value={list.id}>
+                          {list.title}
+                        </option>
+                      ))}
+                    </AppSelect>
+                  )}
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="check-circle" size={13} />
+                  状态
+                </div>
+                <div className="td-prop-value">
+                  <span
+                    className={`td-status ${status.key}`}
+                    title="由完成状态与开始日期自动推导"
+                  >
+                    <span className="td-status-dot" />
+                    {status.label}
+                  </span>
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="flag" size={13} />
+                  优先级
+                </div>
+                <div className="td-prop-value">
+                  <div className="priority-group">
+                    {PRIORITY_META.map((meta) => (
+                      <button
+                        key={meta.key}
+                        className={`priority-btn${card.priority === meta.key ? ' active' : ''}`}
+                        onClick={() => setPriority(card.priority === meta.key ? null : meta.key)}
+                      >
+                        <span className="dot" style={{ background: meta.color }} />
+                        {meta.label}
+                      </button>
+                    ))}
+                    <button
+                      className={`priority-btn${card.priority === null ? ' active' : ''}`}
+                      onClick={() => setPriority(null)}
+                    >
+                      无
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="gantt" size={13} />
+                  开始日期
+                </div>
+                <div className="td-prop-value">
+                  <DatePicker
+                    value={card.startDate ?? ''}
+                    onChange={changeStartDate}
+                    ariaLabel="开始日期"
+                    placeholder="选择开始日期"
+                  />
+                  {card.startDate ? (
+                    <button
+                      className="btn btn-icon"
+                      onClick={() => changeStartDate('')}
+                      aria-label="清除开始日期"
+                    >
+                      <Icon name="x" size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="calendar" size={13} />
+                  截止日期
+                </div>
+                <div className="td-prop-value">
+                  <DatePicker
+                    value={card.dueDate ?? ''}
+                    onChange={changeDueDate}
+                    ariaLabel="截止日期"
+                    placeholder="选择截止日期"
+                  />
+                  {card.dueDate ? (
+                    <button
+                      className="btn btn-icon"
+                      onClick={() => changeDueDate('')}
+                      aria-label="清除截止日期"
+                    >
+                      <Icon name="x" size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="clock" size={13} />
+                  预估工时
+                </div>
+                <div className="td-prop-value">
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    aria-label="预估工时（分钟）"
+                    placeholder="分钟"
+                    value={estimatedMinutes}
+                    onChange={(event) => setEstimatedMinutes(event.target.value)}
+                    onBlur={() => commitMinutes('estimatedMinutes', estimatedMinutes)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                  />
+                </div>
+              </div>
+
+              <div className="td-prop">
+                <div className="td-prop-label">
+                  <Icon name="clock" size={13} />
+                  实际工时
+                </div>
+                <div className="td-prop-value">
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    aria-label="实际工时（分钟）"
+                    placeholder="分钟"
+                    value={actualMinutes}
+                    onChange={(event) => setActualMinutes(event.target.value)}
+                    onBlur={() => commitMinutes('actualMinutes', actualMinutes)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                  />
+                </div>
+              </div>
+
+              {!isSubtask ? (
+                <div className="td-prop">
+                  <div className="td-prop-label">
+                    <Icon name="palette" size={13} />
+                    卡片颜色
+                  </div>
+                  <div className="td-prop-value">
+                    <div className="card-accent-group">
+                      <button
+                        type="button"
+                        className={`card-accent-none${!card.accent ? ' active' : ''}`}
+                        onClick={() => void updateCard(card.id, { accent: null })}
+                        title="默认样式"
+                      >
+                        默认
+                      </button>
+                      {BOARD_COLORS.map((color) => (
+                        <button
+                          key={color.key}
+                          type="button"
+                          className={`card-accent-swatch${card.accent === color.key ? ' active' : ''}`}
+                          style={{ background: color.value }}
+                          title={color.label}
+                          aria-label={`卡片颜色：${color.label}`}
+                          aria-pressed={card.accent === color.key}
+                          onClick={() => void updateCard(card.id, { accent: color.key })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
               ) : null}
             </div>
 
-            {subtaskTotal > 0 ? (
-              <div
-                className="td-progress-track"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={subtaskTotal}
-                aria-valuenow={subtaskDone}
-                aria-label="子任务完成进度"
-              >
-                <div
-                  className={`td-progress-fill${allSubtasksDone ? ' is-full' : ''}`}
-                  style={{ width: `${subtaskPercent}%` }}
+            {boardFields.length > 0 ? (
+              <div className="td-section">
+                <div className="td-section-head">
+                  <div className="drawer-section-title">
+                    <Icon name="sliders" size={13} />
+                    自定义字段
+                  </div>
+                </div>
+                <div className="td-custom-fields">
+                  {boardFields.map((field) => {
+                    const current = fieldValueMap.get(field.id);
+                    return (
+                      <label className="td-custom-field" key={field.id}>
+                        <span className="td-custom-field-name" title={field.name}>
+                          {field.name}
+                        </span>
+                        {field.fieldType === 'select' ? (
+                          <AppSelect
+                            className="td-custom-field-select"
+                            value={current?.valueText ?? ''}
+                            aria-label={`${field.name} 取值`}
+                            onChange={(event) =>
+                              changeFieldValue(field, event.target.value || null)
+                            }
+                          >
+                            <option value="">未设置</option>
+                            {field.options.map((option) => (
+                              <option key={option.id} value={option.id}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </AppSelect>
+                        ) : (
+                          <input
+                            className="td-custom-field-input"
+                            type="number"
+                            value={current?.valueNumber ?? ''}
+                            placeholder="未设置"
+                            aria-label={`${field.name} 取值`}
+                            onChange={(event) => {
+                              const raw = event.target.value.trim();
+                              if (raw === '') {
+                                changeFieldValue(field, null);
+                                return;
+                              }
+                              const parsed = Number(raw);
+                              if (!Number.isFinite(parsed)) return;
+                              changeFieldValue(field, parsed);
+                            }}
+                          />
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="td-section">
+              <div className="td-section-head">
+                <div className="drawer-section-title">
+                  <Icon name="tag" size={13} />
+                  标签
+                </div>
+                <span className="td-section-meta">
+                  {card.labels.length > 0 ? `${card.labels.length} / ${MAX_LABELS}` : ''}
+                </span>
+              </div>
+
+              {card.labels.length > 0 ? (
+                <div className="td-labels">
+                  {card.labels.map((label) => (
+                    <span key={label} className="td-label-group">
+                      <span className="td-label" style={labelStyle(label, board)}>{label}</span>
+                      <AppSelect
+                        className="td-label-color"
+                        aria-label={`标签「${label}」颜色`}
+                        title={`修改「${label}」的颜色（本看板所有任务）`}
+                        value={labelColorKey(label, board)}
+                        onChange={(event) => setLabelColor(label, event.target.value as typeof BOARD_COLORS[number]['key'])}
+                      >
+                        {BOARD_COLORS.map((color) => (
+                          <option key={color.key} value={color.key}>{color.label}</option>
+                        ))}
+                      </AppSelect>
+                      <button type="button" className="td-label-remove" onClick={() => removeLabel(label)} aria-label={`移除标签「${label}」`} title={`移除标签「${label}」`}>
+                        <Icon name="x" size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="td-add-row">
+                <input
+                  ref={labelInputRef}
+                  className="td-add-input"
+                  value={labelDraft}
+                  onChange={(event) => setLabelDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      submitLabel();
+                    } else if (event.key === 'Escape') {
+                      event.stopPropagation();
+                      setLabelDraft('');
+                    }
+                  }}
+                  placeholder={
+                    labelLimitReached
+                      ? `已添加 ${MAX_LABELS} 个标签`
+                      : card.labels.length > 0
+                        ? '继续添加标签，回车保存'
+                        : '添加标签，比如：研发、高风险'
+                  }
+                  maxLength={MAX_LABEL_LENGTH}
+                  disabled={labelLimitReached}
+                  aria-label="添加标签"
                 />
-              </div>
-            ) : null}
-
-            {subtaskTotal > 0 ? (
-              <ul className="td-subtasks">
-                {renderTreeRows(card.id, 0)}
-              </ul>
-            ) : (
-              <p className="td-subtasks-empty">
-                <Icon name="list" size={13} />
-                暂无子任务，先添加第一步，把任务拆成能完成的小动作。
-              </p>
-            )}
-
-            <div className="td-add-row">
-              <input
-                ref={subtaskInputRef}
-                className="td-add-input"
-                value={subtaskDraft}
-                onChange={(event) => setSubtaskDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    submitSubtask();
-                  } else if (event.key === 'Escape') {
-                    event.stopPropagation();
-                    setSubtaskDraft('');
-                  }
-                }}
-                placeholder={subtaskTotal > 0 ? '继续添加子任务，回车保存' : '拆出第一步，回车保存'}
-                maxLength={120}
-                aria-label="添加子任务"
-              />
-              <button
-                type="button"
-                className="td-add-btn"
-                onClick={submitSubtask}
-                disabled={!subtaskDraft.trim()}
-                aria-label="添加子任务"
-                title="添加子任务"
-              >
-                <Icon name="plus" size={14} />
-              </button>
-            </div>
-          </div>
-
-          <div className="td-section">
-            <div className="td-section-head">
-              <div className="drawer-section-title">
-                <Icon name="tag" size={13} />
-                标签
-              </div>
-              <span className="td-section-meta">
-                {card.labels.length > 0 ? `${card.labels.length} / ${MAX_LABELS}` : ''}
-              </span>
-            </div>
-
-            {card.labels.length > 0 ? (
-              <div className="td-labels">
-                {card.labels.map((label) => (
-                  <span key={label} className="td-label-group">
-                    <span className="td-label" style={labelStyle(label, board)}>{label}</span>
-                    <AppSelect
-                      className="td-label-color"
-                      aria-label={`标签「${label}」颜色`}
-                      title={`修改「${label}」的颜色（本看板所有任务）`}
-                      value={labelColorKey(label, board)}
-                      onChange={(event) => setLabelColor(label, event.target.value as typeof BOARD_COLORS[number]['key'])}
-                    >
-                      {BOARD_COLORS.map((color) => (
-                        <option key={color.key} value={color.key}>{color.label}</option>
-                      ))}
-                    </AppSelect>
-                    <button type="button" className="td-label-remove" onClick={() => removeLabel(label)} aria-label={`移除标签「${label}」`} title={`移除标签「${label}」`}>
-                      <Icon name="x" size={10} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="td-add-row">
-              <input
-                ref={labelInputRef}
-                className="td-add-input"
-                value={labelDraft}
-                onChange={(event) => setLabelDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    submitLabel();
-                  } else if (event.key === 'Escape') {
-                    event.stopPropagation();
-                    setLabelDraft('');
-                  }
-                }}
-                placeholder={
-                  labelLimitReached
-                    ? `已添加 ${MAX_LABELS} 个标签`
-                    : card.labels.length > 0
-                      ? '继续添加标签，回车保存'
-                      : '添加标签，比如：研发、高风险'
-                }
-                maxLength={MAX_LABEL_LENGTH}
-                disabled={labelLimitReached}
-                aria-label="添加标签"
-              />
-              <button
-                type="button"
-                className="td-add-btn"
-                onClick={() => submitLabel()}
-                disabled={!labelDraft.trim() || labelLimitReached}
-                aria-label="添加标签"
-                title={labelLimitReached ? `最多 ${MAX_LABELS} 个标签` : '添加标签'}
-              >
-                <Icon name="plus" size={14} />
-              </button>
-            </div>
-
-            {labelNote ? (
-              <p className="td-inline-note" role="status">
-                {labelNote}
-              </p>
-            ) : null}
-
-            {!labelLimitReached && labelSuggestions.length > 0 ? (
-              <div className="td-label-suggest">
-                <span className="td-label-suggest-label">看板已有</span>
-                {labelSuggestions.map((label) => (
-                  <button type="button" key={label} onClick={() => submitLabel(label)}>
-                    + {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {!isSubtask ? <RecurrenceSection card={card} /> : null}
-
-          <ActivitySection cardId={card.id} />
-
-          <div className="td-section">
-            <div className="td-section-head">
-              <div className="drawer-section-title">
-                <Icon name="file-text" size={13} />
-                描述
-              </div>
-              <div className="td-seg" role="tablist" aria-label="描述模式">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={descriptionMode === 'edit'}
-                  className={descriptionMode === 'edit' ? 'on' : ''}
-                  onClick={() => setDescriptionMode('edit')}
+                  className="td-add-btn"
+                  onClick={() => submitLabel()}
+                  disabled={!labelDraft.trim() || labelLimitReached}
+                  aria-label="添加标签"
+                  title={labelLimitReached ? `最多 ${MAX_LABELS} 个标签` : '添加标签'}
                 >
-                  <Icon name="pencil" size={11} />
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={descriptionMode === 'preview'}
-                  className={descriptionMode === 'preview' ? 'on' : ''}
-                  onClick={openPreview}
-                >
-                  <Icon name="eye" size={12} />
-                  预览
+                  <Icon name="plus" size={14} />
                 </button>
               </div>
-            </div>
 
-            {descriptionMode === 'edit' ? (
-              <>
-                <textarea
-                  className="textarea drawer-desc"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  onBlur={commitDescription}
-                  placeholder="补充背景、验收标准、参考链接……支持 Markdown"
-                />
-                <p className="td-md-hint">
-                  支持 <code>**粗体**</code> <code>*斜体*</code> <code>- 列表</code>{' '}
-                  <code>`代码`</code> <code>[链接](https://…)</code>，失焦自动保存
+              {labelNote ? (
+                <p className="td-inline-note" role="status">
+                  {labelNote}
                 </p>
-              </>
-            ) : isBlankMarkdown(description) ? (
-              <div className="td-md-empty">还没有描述。切回「编辑」写下背景、验收标准或参考链接。</div>
-            ) : (
-              <div
-                className="td-md"
-                // renderMarkdown 会先转义 HTML，只放行 http(s) 链接，可安全插入
-                dangerouslySetInnerHTML={{ __html: renderMarkdown(description) }}
-              />
-            )}
+              ) : null}
+
+              {!labelLimitReached && labelSuggestions.length > 0 ? (
+                <div className="td-label-suggest">
+                  <span className="td-label-suggest-label">看板已有</span>
+                  {labelSuggestions.map((label) => (
+                    <button type="button" key={label} onClick={() => submitLabel(label)}>
+                      + {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {!isSubtask ? <RecurrenceSection card={card} /> : null}
           </div>
         </div>
 

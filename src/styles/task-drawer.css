@@ -1,15 +1,8 @@
 /**
- * 任务详情样式（子任务/进度、标签、Markdown 描述、开始日期）与居中弹窗布局。
+ * 任务详情样式：居中弹窗（左主区 + 右属性栏）与 td- 前缀的小节样式。
  * 只使用 td- 前缀的新类名，不改动 base.css 里的抽屉基础样式。
+ * antd 控件（AppSelect / DatePicker）的高度在这里按弹窗作用域统一压缩。
  */
-
-/*
- * 抽屉内容变长后，flex 列布局会压缩子项而不是滚动（meta-grid 的 overflow:hidden
- * 会被压成 1px 边框）。固定子项不参与收缩，让 .drawer-body 正常出现滚动条。
- */
-.drawer-body > * {
-  flex: 0 0 auto;
-}
 
 /* ---------- 标题区补充：状态 chip、日期轻提示 ---------- */
 .td-status {
@@ -45,12 +38,6 @@
 .td-status.todo {
   background: var(--surface-sunken);
   color: var(--muted);
-}
-
-.td-meta-hint {
-  color: var(--faint);
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .td-note {
@@ -97,7 +84,7 @@
   white-space: nowrap;
 }
 
-/* ---------- 子任务进度 ---------- */
+/* ---------- 小节标题行内进度（子任务） ---------- */
 .td-progress-value {
   margin-left: auto;
   color: var(--ink-2);
@@ -128,6 +115,17 @@
 
 .td-progress-fill.is-full {
   background: var(--success);
+}
+
+/* 进度条收进小节标题行：固定宽度小段，不再独占整行 */
+.td-section-head .td-progress-track {
+  flex: 0 1 160px;
+  min-width: 64px;
+  margin-left: auto;
+}
+
+.td-section-head .td-progress-track + .td-progress-value {
+  margin-left: 0;
 }
 
 /* ---------- 子任务清单 ---------- */
@@ -253,7 +251,7 @@
 .td-add-input {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: 28px;
   padding: 0 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -289,8 +287,8 @@
 
 .td-add-btn {
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -318,13 +316,7 @@
 }
 
 .td-label-color {
-  max-width: 65px;
-  height: 22px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 11px;
+  max-width: 66px;
   cursor: pointer;
 }
 
@@ -674,13 +666,6 @@
   font-size: 11px;
 }
 
-.td-dependency-add {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--faint);
-}
-
 .td-dependency.is-soft {
   background: var(--surface-sunken);
 }
@@ -689,46 +674,21 @@
   color: var(--faint);
 }
 
-/* 关系类型选择器：紧贴标题，宽度按内容自适应 */
-.td-dependency-type {
-  flex: 0 0 auto;
-  height: 22px;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.td-dependency-type:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-/* 新增关系：类型选择与目标选择并排 */
+/* 新增关系：类型选择与目标选择并排；类型下拉宽度由 JSX 内联 style 固定，
+ * 目标选择（antd Select，内联 width:100%）吃掉剩余空间。 */
 .td-dependency-add-row {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.td-dependency-add-row .td-dependency-add {
-  flex: 1;
+.td-dependency-add {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-}
-
-.td-dependency-add select {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 11.5px;
+  color: var(--faint);
 }
 
 .drawer-goals {
@@ -808,9 +768,9 @@
 }
 
 /* ============================================================
- * 任务详情居中弹窗（替代右侧抽屉）
- * 4:3 比例；宽高受视口约束，内部 body 独立滚动，
- * 头/脚固定，任何字段都不参与 flex 压缩。
+ * 任务详情居中弹窗：左主区（标题/描述/子任务/关系/活动）+
+ * 右属性栏（属性/自定义字段/标签/重复任务），两栏各自滚动。
+ * 宽度收口 1000px；高度随内容自适应并受视口约束。
  * ============================================================ */
 .task-modal-overlay {
   position: fixed;
@@ -831,9 +791,8 @@
   z-index: 121;
   display: flex;
   flex-direction: column;
-  width: min(1320px, calc(100vw - 48px), calc((100vh - 48px) * 4 / 3));
+  width: min(1000px, calc(100vw - 48px));
   height: auto;
-  aspect-ratio: 4 / 3;
   max-height: calc(100vh - 48px);
   overflow: hidden;
   border: 1px solid var(--line-strong);
@@ -845,28 +804,57 @@
 
 .drawer.drawer-modal .drawer-head {
   flex: 0 0 auto;
-  padding: 15px 22px;
+  padding: 14px 20px;
 }
 
 .drawer.drawer-modal .drawer-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 22px 24px;
-  gap: 20px;
-  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
 }
 
-/* 保证所有内容按自然高度展示，只让 body 滚动，不被 flex 压扁 */
-.drawer.drawer-modal .drawer-body > * {
+.td-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.td-main > * {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.td-rail {
+  flex: 0 0 296px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 18px 18px;
+  border-left: 1px solid var(--line);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.td-rail > * {
   flex: 0 0 auto;
   min-width: 0;
 }
 
 .drawer.drawer-modal .drawer-foot {
   flex: 0 0 auto;
-  padding: 12px 22px;
+  padding: 12px 20px;
   background: var(--surface);
 }
 
@@ -881,6 +869,27 @@
   }
 }
 
+@media (max-width: 880px) {
+  .drawer.drawer-modal .drawer-body {
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .td-main {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding: 16px;
+  }
+
+  .td-rail {
+    flex: 0 0 auto;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 16px;
+  }
+}
+
 @media (max-width: 640px) {
   .task-modal-overlay {
     padding: 8px;
@@ -889,128 +898,89 @@
   .drawer.drawer-modal {
     width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
-    aspect-ratio: 3 / 4;
     border-radius: 14px;
   }
-
-  .drawer.drawer-modal .drawer-body {
-    padding: 16px;
-  }
 }
 
-/* ===== 任务详情元数据紧凑表单（V0.8.8） =====
- * 任务正文才是主体；列表/状态/优先级与日期/颜色排成 3 列 x 2 行，
- * 创建时间移到标题下方的小字，避免打开就出现纵向滚动。
- */
-.drawer.drawer-modal .drawer-body {
-  padding: 18px 22px;
-  gap: 14px;
+/* ---------- 右侧属性栏 ---------- */
+.td-props {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.drawer.drawer-modal .meta-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  padding: 1px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--line);
-  overflow: hidden;
+.td-prop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 0;
 }
 
-.drawer.drawer-modal .meta-row {
-  min-height: 42px;
-  gap: 7px;
-  padding: 5px 10px;
-  border: 0;
-  border-bottom: 0;
-}
-
-.drawer.drawer-modal .meta-label {
-  width: 64px;
-  flex: 0 0 64px;
-  gap: 4px;
+.td-prop-label {
+  flex: 0 0 68px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
   font-size: 11px;
-  line-height: 1.2;
   white-space: nowrap;
 }
 
-.drawer.drawer-modal .meta-label svg {
+.td-prop-label svg {
   width: 12px;
   height: 12px;
-}
-
-.drawer.drawer-modal .meta-value {
-  gap: 5px;
-  min-width: 0;
-}
-
-.drawer.drawer-modal .meta-value .input,
-.drawer.drawer-modal .meta-value .select {
-  min-width: 0;
-  width: 100%;
-  height: 26px;
-  padding-left: 2px;
-  font-size: 11.5px;
-}
-
-.drawer.drawer-modal .meta-value .select {
-  flex: 1;
-}
-
-.drawer.drawer-modal .meta-value .btn-icon {
-  width: 22px;
-  height: 22px;
   flex: 0 0 auto;
 }
 
-.drawer.drawer-modal .meta-grid .td-meta-hint {
-  display: none;
+.td-prop-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.drawer.drawer-modal .meta-row:nth-child(3) {
-  order: 4;
+/* 属性栏控件统一 28px 高，窄列里按钮/色板收紧一档 */
+.drawer.drawer-modal .td-rail .input {
+  height: 28px;
+  padding: 0 9px;
+  border-color: var(--line);
+  font-size: 12.5px;
 }
 
-.drawer.drawer-modal .meta-row:nth-child(4) {
-  order: 5;
+.drawer.drawer-modal .td-rail .priority-group {
+  flex-wrap: nowrap;
+  gap: 4px;
 }
 
-.drawer.drawer-modal .meta-row:nth-child(5) {
-  order: 3;
+.drawer.drawer-modal .td-rail .priority-btn {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 11px;
 }
 
-.drawer.drawer-modal .meta-row:nth-child(6) {
-  order: 6;
-}
-
-.drawer.drawer-modal .card-accent-group {
+.drawer.drawer-modal .td-rail .card-accent-group {
   gap: 4px;
   flex-wrap: nowrap;
 }
 
-.drawer.drawer-modal .card-accent-none {
-  height: 20px;
-  padding: 0 5px;
-  flex: 0 0 auto;
-  font-size: 11px;
-}
-
-.drawer.drawer-modal .card-accent-swatch {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-}
-
-.drawer.drawer-modal .priority-group {
-  gap: 3px;
-  flex-wrap: nowrap;
-}
-
-.drawer.drawer-modal .priority-btn {
-  height: 24px;
+.drawer.drawer-modal .td-rail .card-accent-none {
+  height: 22px;
   padding: 0 6px;
+  flex: 0 0 auto;
   font-size: 11px;
+}
+
+.drawer.drawer-modal .td-rail .card-accent-swatch {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+/* 属性栏里取消原生边框输入的透明化样式（base.css 的 meta-value 规则不再参与） */
+.drawer.drawer-modal .td-rail .input:hover {
+  border-color: var(--line-strong);
 }
 
 .td-created-meta {
@@ -1023,22 +993,80 @@
   white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .drawer.drawer-modal .meta-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.drawer.drawer-modal .drawer-title-meta {
+  flex-wrap: wrap;
 }
 
-@media (max-width: 620px) {
-  .drawer.drawer-modal .meta-grid {
-    grid-template-columns: 1fr;
-  }
+/* ---------- antd 控件统一压缩（AppSelect / DatePicker） ----------
+ * antd 单选 Select 的 selector 高度是 height:100%（跟随根节点），
+ * 所以压根节点高度 + 覆盖 selection item 的 line-height 即可。
+ * 选择器都带 .drawer.drawer-modal 前缀以压过 antd 自身的样式。 */
+.drawer.drawer-modal .td-rail .ant-select-single,
+.drawer.drawer-modal .td-dependency-add .ant-select-single,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single {
+  height: 28px;
+}
 
-  .td-created-meta {
-    width: 100%;
-    margin-left: 0;
-    white-space: normal;
-  }
+.drawer.drawer-modal .td-rail .ant-select-single .ant-select-selector,
+.drawer.drawer-modal .td-dependency-add .ant-select-single .ant-select-selector,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single .ant-select-selector {
+  height: 28px;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.drawer.drawer-modal .td-rail .ant-select-single .ant-select-selection-item,
+.drawer.drawer-modal .td-rail .ant-select-single .ant-select-selection-placeholder,
+.drawer.drawer-modal .td-rail .ant-select-single .ant-select-selection-wrap::after,
+.drawer.drawer-modal .td-rail .ant-select-single .ant-select-selector::after,
+.drawer.drawer-modal .td-dependency-add .ant-select-single .ant-select-selection-item,
+.drawer.drawer-modal .td-dependency-add .ant-select-single .ant-select-selection-placeholder,
+.drawer.drawer-modal .td-dependency-add .ant-select-single .ant-select-selection-wrap::after,
+.drawer.drawer-modal .td-dependency-add .ant-select-single .ant-select-selector::after,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single .ant-select-selection-item,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single .ant-select-selection-placeholder,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single .ant-select-selection-wrap::after,
+.drawer.drawer-modal .td-custom-field-select.ant-select-single .ant-select-selector::after {
+  line-height: 26px;
+}
+
+.drawer.drawer-modal .td-rail .ant-picker {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+/* 关系类型 / 标签颜色下拉：更紧凑的 24px 小控件 */
+.drawer.drawer-modal .ant-select.td-dependency-type,
+.drawer.drawer-modal .ant-select.td-label-color {
+  height: 24px;
+  font-size: 11px;
+}
+
+.drawer.drawer-modal .ant-select.td-dependency-type .ant-select-selector,
+.drawer.drawer-modal .ant-select.td-label-color .ant-select-selector {
+  height: 24px;
+  padding: 0 18px 0 6px;
+  border-color: var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 11px;
+}
+
+.drawer.drawer-modal .ant-select.td-dependency-type .ant-select-selection-item,
+.drawer.drawer-modal .ant-select.td-dependency-type .ant-select-selection-placeholder,
+.drawer.drawer-modal .ant-select.td-dependency-type .ant-select-selection-wrap::after,
+.drawer.drawer-modal .ant-select.td-dependency-type .ant-select-selector::after,
+.drawer.drawer-modal .ant-select.td-label-color .ant-select-selection-item,
+.drawer.drawer-modal .ant-select.td-label-color .ant-select-selection-placeholder,
+.drawer.drawer-modal .ant-select.td-label-color .ant-select-selection-wrap::after,
+.drawer.drawer-modal .ant-select.td-label-color .ant-select-selector::after {
+  line-height: 22px;
 }
 
 /* ---------- 重复任务（V0.11） ---------- */
@@ -1060,7 +1088,7 @@
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--surface-muted);
+  background: var(--surface);
 }
 
 .td-inline-field {
@@ -1154,37 +1182,37 @@
 
 .td-custom-field {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .td-custom-field-name {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.td-custom-field-input,
-.td-custom-field-select {
+.td-custom-field-input {
   width: 100%;
   min-width: 0;
-  padding: 6px 9px;
-  border: 1px solid var(--line-strong);
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
   font-size: 12.5px;
+  outline: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
 }
 
-.td-custom-field-input:focus,
-.td-custom-field-select:focus {
+.td-custom-field-input:focus {
   border-color: var(--primary);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--primary-wash);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 /* ---------- 任务树（V0.14.0） ---------- */
@@ -1227,11 +1255,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  overflow: hidden;
   color: var(--ink-2);
   font-size: 12px;
 }
 
 .td-readonly em {
+  flex: 0 0 auto;
   color: var(--faint);
   font-size: 10px;
   font-style: normal;
