@@ -203,26 +203,14 @@ export function ProjectDetailPage() {
   const [tenureFrom, setTenureFrom] = useState('');
   const [tenureTo, setTenureTo] = useState('');
 
-  if (!project) {
-    return (
-      <div className="page team-page">
-        <div className="team-panel team-empty">
-          <EmptyState
-            icon={<Icon name="users" size={22} />}
-            title="项目不存在"
-            description="项目可能已被删除，返回项目空间重新选择。"
-            action={<Link className="btn btn-primary" to="/team">返回项目空间</Link>}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  const members = projectMembers(snapshot.teamMembers, project.id);
-  const roles = projectRolesOf(snapshot.projectRoles, project.id);
-  const overtime = projectOvertime(snapshot.overtimeRecords, project.id);
-  const performance = projectPerformance(snapshot.performanceRecords, project.id);
-  const leave = projectLeave(snapshot.leaveRecords, project.id);
+  // —— hooks 与派生数据全部放在「项目不存在」的提前返回之前 ——
+  // 删除项目后 project 变 null 的那一帧，hooks 数量不能变少，
+  // 否则 React 直接卸掉整棵树（表现为删除项目后白屏，只能刷新恢复）
+  const members = projectMembers(snapshot.teamMembers, project?.id ?? '');
+  const roles = projectRolesOf(snapshot.projectRoles, project?.id ?? '');
+  const overtime = projectOvertime(snapshot.overtimeRecords, project?.id ?? '');
+  const performance = projectPerformance(snapshot.performanceRecords, project?.id ?? '');
+  const leave = projectLeave(snapshot.leaveRecords, project?.id ?? '');
   const weekStartsOn = useSettingsStore((state) => state.weekStartsOn);
 
   // 请假日历：按当前维度与锚点生成 GitHub 式周列网格
@@ -251,6 +239,40 @@ export function ProjectDetailPage() {
     () => groupSelectionState(overtimeSelected, overtime.map((record) => record.id)),
     [overtimeSelected, overtime],
   );
+
+  // 绩效按月分组（人员明细受 performanceRevealed 遮罩控制）
+  const performanceMonthGroups = useMemo(() => performanceByMonth(performance), [performance]);
+
+  /** Esc 退出多选：批量操作条之外始终留一条退路 */
+  useEffect(() => {
+    if (overtimeSelectedRecords.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // 有弹窗在前时 Esc 归弹窗（关弹窗），不动多选；写入进行中也不打断
+      if (overtimeBulkBusy || overtimeAbsence || overtimeOpen || useUiStore.getState().confirm) {
+        return;
+      }
+      setOvertimeSelected(new Set());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overtimeSelectedRecords.length, overtimeBulkBusy, overtimeAbsence, overtimeOpen]);
+
+  if (!project) {
+    return (
+      <div className="page team-page">
+        <div className="team-panel team-empty">
+          <EmptyState
+            icon={<Icon name="users" size={22} />}
+            title="项目不存在"
+            description="项目可能已被删除，返回项目空间重新选择。"
+            action={<Link className="btn btn-primary" to="/team">返回项目空间</Link>}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // 操作条上的读数：所选记录按状态拆开，以及每条状态按钮实际会改动几条
   const overtimeSelectionSummary = OVERTIME_STATUS_META.map((item) => ({
     label: item.label,
@@ -261,9 +283,6 @@ export function ProjectDetailPage() {
     done: overtimeRecordsAffectedByStatus(overtimeSelectedRecords, 'done').length,
   };
   const bulkLocked = overtimeBulkBusy || overtimeSelectedRecords.length === 0;
-
-  // 绩效按月分组（人员明细受 performanceRevealed 遮罩控制）
-  const performanceMonthGroups = useMemo(() => performanceByMonth(performance), [performance]);
   const meta = projectMeta(snapshot.projectMetaFields, project.id);
   const active = members.filter((member) => member.status === 'active');
   const released = members.filter((member) => member.status === 'released');
@@ -388,21 +407,6 @@ export function ProjectDetailPage() {
     await deleteProject(project.id).catch(() => undefined);
     navigate('/team');
   };
-
-  /** Esc 退出多选：批量操作条之外始终留一条退路 */
-  useEffect(() => {
-    if (overtimeSelectedRecords.length === 0) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      // 有弹窗在前时 Esc 归弹窗（关弹窗），不动多选；写入进行中也不打断
-      if (overtimeBulkBusy || overtimeAbsence || overtimeOpen || useUiStore.getState().confirm) {
-        return;
-      }
-      setOvertimeSelected(new Set());
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [overtimeSelectedRecords.length, overtimeBulkBusy, overtimeAbsence, overtimeOpen]);
 
   const toggleOvertimeRecord = (id: string) =>
     setOvertimeSelected((current) => {
