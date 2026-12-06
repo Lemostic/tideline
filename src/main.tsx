@@ -11,6 +11,7 @@ import './styles/page-head.css';
 import './styles/overlays.css';
 import './styles/glass.css';
 import './styles/shell.css';
+import './styles/antd.css';
 
 // 桌面端行为约束：禁用浏览器原生右键菜单与中键粘贴。
 // 在 React 挂载前装好，避免首屏之前出现系统菜单。

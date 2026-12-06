@@ -31,7 +31,8 @@ export function buildAntdTheme(themeId: ThemeId, custom: ThemeBaseColors): Theme
       colorBorder: palette['--line-strong'],
       colorBorderSecondary: palette['--line'],
       borderRadius: 10,
-      controlHeight: 32,
+      /* 与 .input / .select / .btn 的 34px 对齐，输入控件整行等高 */
+      controlHeight: 34,
       fontFamily: palette['--font-sans'] ?? undefined,
       fontSize: 13,
       boxShadow: palette['--shadow-md'],
@@ -56,6 +57,9 @@ export function buildAntdTheme(themeId: ThemeId, custom: ThemeBaseColors): Theme
       },
       Tag: {
         defaultBg: palette['--surface-muted'],
+      },
+      Select: {
+        optionSelectedFontWeight: 600,
       },
       Popover: {
         titleMinWidth: 0,

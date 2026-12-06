@@ -447,7 +447,7 @@
   width: 100%;
   max-width: 18px;
   border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(180deg, var(--primary) 0%, var(--primary-soft-2) 100%);
+  background: var(--primary);
   opacity: 0.72;
   transition: opacity 150ms var(--ease);
 }

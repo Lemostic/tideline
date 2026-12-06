@@ -1,0 +1,233 @@
+/**
+ * antd 组件打磨层：在 antdTheme.ts 的 token 映射之外，负责 CSS 才能表达的细节。
+ *
+ * 原则（apple-design）：
+ * - Response：按压反馈发生在 pointer-down（:active），不等 click；
+ * - 同一动作同一手感：按压统一走 --press-scale / --dur-press；
+ * - reduced-motion 由 base.css 全局兜底，这里不再重复。
+ *
+ * 只写 antd 默认样式表达不了的差异，能走 antdTheme token 的不写在这里。
+ */
+
+/* ---------- 按钮：按下缩放，与 .btn 同一手感 ---------- */
+.ant-btn:not(:disabled):active {
+  transform: scale(var(--press-scale));
+}
+
+/* ---------- 下拉面板：一层轻玻璃浮在内容之上 ----------
+   与批量操作条同一材质配方（backdrop-filter + 内高光 + 深阴影），
+   面板比内容「厚」：更强的模糊与更深的投影才压得住底下的文字 */
+.ant-select-dropdown {
+  padding: 5px;
+  border: 1px solid var(--glass-border, var(--line-strong));
+  border-radius: 12px;
+  background: var(--glass-float, var(--surface));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim, transparent),
+    0 12px 32px var(--lg-shade, var(--shadow-lg));
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.ant-select-dropdown .ant-select-item {
+  border-radius: 8px;
+  padding-block: 5px;
+  transition: background var(--dur-press) var(--ease);
+}
+
+.ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+
+.ant-select-dropdown .ant-select-item-empty {
+  padding: 14px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 选项按下：轻按一下再落定，与全站按压同源 */
+.ant-select-dropdown .ant-select-item-option:not(.ant-select-item-option-disabled):active {
+  background: var(--primary-wash, var(--primary-soft));
+}
+
+/* ---------- 多选标签：药丸形态，收在玻璃输入框里 ---------- */
+.ant-select-multiple .ant-select-selection-item {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.ant-select-multiple .ant-select-selection-item-remove {
+  color: var(--primary-strong);
+}
+
+/* 搜索框的占位与后缀图标跟随弱化色阶 */
+.ant-select-selection-placeholder {
+  color: var(--faint);
+}
+
+.ant-select-suffix {
+  color: var(--faint);
+}
+
+/* ---------- 日期面板：与下拉面板同一层玻璃，材质更厚 ---------- */
+.ant-picker-dropdown .ant-picker-panel {
+  border: 1px solid var(--glass-border, var(--line-strong));
+  border-radius: 14px;
+  background: var(--glass-float, var(--surface));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim, transparent),
+    0 16px 40px var(--lg-shade, var(--shadow-lg));
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+
+/* 表头年月按钮：悬停显出一块可点区域，而不是只有文字变色 */
+.ant-picker-dropdown .ant-picker-header button {
+  border-radius: 8px;
+  transition: background var(--dur-state) var(--ease), color var(--dur-state) var(--ease);
+}
+
+.ant-picker-dropdown .ant-picker-header button:hover {
+  background: var(--hover-wash);
+}
+
+/* 星期表头：周末两列跟上文中的周末色，一眼对出周末列 */
+.ant-picker-dropdown .ant-picker-content thead th:nth-last-child(2),
+.ant-picker-dropdown .ant-picker-content thead th:last-child {
+  color: var(--accent-ink);
+}
+
+/* 日期格：按下即时反馈，选中/悬停走状态时长 */
+.ant-picker-dropdown .ant-picker-cell-inner {
+  min-width: 28px;
+  border-radius: 8px;
+  transition:
+    background var(--dur-state) var(--ease),
+    color var(--dur-state) var(--ease),
+    box-shadow var(--dur-state) var(--ease),
+    transform var(--dur-press) var(--ease);
+}
+
+.ant-picker-dropdown .ant-picker-cell:not(.ant-picker-cell-selected) .ant-picker-cell-inner:hover {
+  background: var(--surface-hover);
+}
+
+.ant-picker-dropdown .ant-picker-cell-inner:active {
+  transform: scale(0.92);
+}
+
+.ant-picker-dropdown .ant-picker-cell-selected .ant-picker-cell-inner {
+  font-weight: 650;
+}
+
+/* 底部今天链接与附加区域 */
+.ant-picker-dropdown .ant-picker-footer {
+  border-top: 1px solid var(--line);
+}
+
+.ant-picker-dropdown .ant-picker-today-btn {
+  color: var(--primary-strong);
+}
+
+/* 多选日期的标签：与 AppSelect 多选同一套药丸 */
+.ant-picker-multiple .ant-picker-selection-item {
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ant-picker-multiple .ant-picker-selection-item-remove {
+  color: var(--primary-strong);
+}
+
+/* ---------- 弹窗：materialize，不只是 fade ----------
+   antd 的 zoom 动画管 transform+opacity，这里在内容层叠一段同长的
+   模糊动画：进出场都是「一块玻璃从小放大、由虚变实」的真实材质，
+   而不是一张透明贴图淡入。遮罩 dim 由 antd 自带。 */
+@keyframes modal-material-in {
+  from {
+    filter: blur(10px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+
+@keyframes modal-material-out {
+  from {
+    filter: blur(0);
+  }
+  to {
+    filter: blur(8px);
+  }
+}
+
+.ant-modal.ant-zoom-enter .ant-modal-content,
+.ant-modal.ant-zoom-appear .ant-modal-content {
+  animation: modal-material-in var(--dur-enter) var(--ease) both;
+}
+
+.ant-modal.ant-zoom-leave .ant-modal-content {
+  animation: modal-material-out 160ms var(--ease) both;
+}
+
+/* ---------- 表单必填星号：不挤占文字流 ----------
+   Formily 的星号是内联 <span>，会把「项目名称」整体推右，
+   与没有星号的 label（项目说明 / 项目颜色）左缘错位一档。
+   绝对定位让星号悬在原静态位置（文字前），文字恢复对齐线。
+   全局生效：所有 Formily / antd 表单一处修齐。 */
+.ant-formily-item-asterisk {
+  position: absolute;
+  margin: 0;
+}
+
+/* ---------- 复选框：按下即缩（Response），勾上带一次轻弹（因果性反馈） ---------- */
+.ant-checkbox:not(.ant-checkbox-disabled):active .ant-checkbox-inner {
+  transform: scale(0.88);
+}
+
+.ant-checkbox-inner {
+  transition:
+    background var(--dur-state) var(--ease),
+    border-color var(--dur-state) var(--ease),
+    transform var(--dur-press) var(--ease);
+}
+
+/* 勾选瞬间勾体从 0 长出来：落在实底上的一帧「咔哒」 */
+.ant-checkbox-checked .ant-checkbox-inner::after,
+.ant-checkbox-indeterminate .ant-checkbox-inner::after {
+  animation: ant-check-in 140ms var(--ease-spring);
+}
+
+@keyframes ant-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* ---------- 无障碍：减弱透明度时玻璃退为实底 ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .ant-select-dropdown,
+  .ant-picker-dropdown .ant-picker-panel {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+
+

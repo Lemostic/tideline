@@ -118,6 +118,8 @@ ol {
   height: 100vh;
   background: var(--bg-app);
   overflow: hidden;
+  /* --sidebar-w 已注册为可动画长度：折叠 / 展开时全站布局同帧补间 */
+  transition: --sidebar-w var(--dur-enter) var(--ease);
 }
 
 .app-main {
@@ -170,8 +172,8 @@ ol {
   display: grid;
   place-items: center;
   color: #fff;
-  background: linear-gradient(145deg, #14897f 0%, var(--primary-strong) 100%);
-  box-shadow: 0 4px 10px var(--primary-glow);
+  background: var(--primary);
+  box-shadow: var(--shadow-xs);
   flex: 0 0 auto;
 }
 
@@ -204,9 +206,29 @@ ol {
 }
 
 .nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* 活动高亮滑块：一枚浮在条目后面的底牌，路由切换时以弹簧缓动滑到
+   新 active 项的位置（进出同一条路径，中途可反向）。条目自身不再
+   画底色，高亮的生灭变成一段连续的位移 */
+.nav-indicator {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow:
+    inset 2px 0 0 var(--primary),
+    var(--shadow-xs);
+  pointer-events: none;
+  transition:
+    transform 320ms var(--ease-spring),
+    height var(--dur-enter) var(--ease),
+    opacity var(--dur-state) var(--ease);
 }
 
 .nav-item {
@@ -227,11 +249,10 @@ ol {
   background: var(--hover-wash);
 }
 
+/* 底色由 .nav-indicator 滑块画，条目只保留文字/图标的强调 */
 .nav-item.active {
-  background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: var(--shadow-xs);
 }
 
 .nav-icon {
@@ -286,6 +307,133 @@ ol {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ---------- 侧边栏折叠：图标轨 + 竖线上的小三角 ---------- */
+
+/* 折叠开关：骑在侧栏右缘竖线上的一枚小圆钮，随 --sidebar-w 的补间一起滑动 */
+.sidebar-rail-toggle {
+  position: absolute;
+  z-index: 30;
+  top: 50%;
+  left: calc(var(--sidebar-w) - 9px);
+  display: grid;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  place-items: center;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    left var(--dur-enter) var(--ease),
+    background var(--transition),
+    border-color var(--transition),
+    color var(--transition),
+    transform 90ms var(--ease);
+}
+
+.sidebar-rail-toggle:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.sidebar-rail-toggle:active:not(:disabled) {
+  transform: translateY(-50%) scale(var(--press-scale));
+}
+
+.sidebar-rail-toggle svg {
+  transition: transform var(--dur-enter) var(--ease);
+}
+
+/* 折叠态：64px 图标轨，文字退场（复用窄屏断点同款口径），图标居中 */
+.app-shell--rail {
+  --sidebar-w: 64px;
+}
+
+.app-shell--rail .sidebar {
+  padding: 14px 8px 10px;
+  align-items: center;
+}
+
+.app-shell--rail .sidebar-brand {
+  padding: 2px 0 16px;
+}
+
+/* align-items: center 会把块级子元素收缩成内容宽，nav 必须显式撑满，
+   否则 nav-item 的 width:100% 只等于一个图标宽（17px），滑块窄成一条 */
+.app-shell--rail .nav {
+  width: 100%;
+  align-items: stretch;
+}
+
+.app-shell--rail .brand-text,
+.app-shell--rail .nav-label {
+  display: none;
+}
+
+/* 徽标折叠态：数字退场，信息不丢——缩成图标右上角一枚 7px 圆点。
+   逾期徽标保持危险红，收件箱计数跟随原来的中性弱化色 */
+.app-shell--rail .nav-count,
+.app-shell--rail .nav-meta {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  min-width: 7px;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 0;
+  box-shadow: 0 0 0 2px var(--sidebar-bg, var(--surface));
+}
+
+.app-shell--rail .nav-count {
+  background: var(--danger);
+}
+
+.app-shell--rail .nav-meta {
+  background: var(--line-strong);
+}
+
+/* 条目保持整行宽（多选滑块与悬停命中区不变窄），图标居中 */
+.app-shell--rail .nav-item {
+  height: 40px;
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-shell--rail .sidebar-footer {
+  width: 100%;
+  align-items: stretch;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.app-shell--rail .sidebar-utility-link {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.app-shell--rail .sidebar-utility-link span {
+  display: none;
+}
+
+.app-shell--rail .sidebar-profile {
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.app-shell--rail .sidebar-profile-text {
+  display: none;
 }
 
 
@@ -425,8 +573,13 @@ ol {
     color var(--transition), box-shadow var(--transition), transform 80ms var(--ease);
 }
 
-.btn:active {
-  transform: translateY(0.5px);
+/* 按下即时反馈（不等待 click），大按钮缩得少一点才不显得猛 */
+.btn:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.btn-lg:active:not(:disabled) {
+  transform: scale(var(--press-scale-lg));
 }
 
 .btn:disabled {
@@ -437,7 +590,7 @@ ol {
 .btn-primary {
   background: var(--primary);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.24);
+  box-shadow: var(--shadow-xs);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1010,10 +1163,9 @@ ol {
   border-radius: 14px;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #14897f 0%, var(--primary-strong) 100%);
+  background: var(--primary);
   color: #fff;
-  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.24);
-  animation: breathe 1.8s var(--ease) infinite;
+  box-shadow: var(--shadow-sm);
 }
 
 .boot-text {
@@ -1151,7 +1303,7 @@ ol {
 .upsell-banner {
   position: relative;
   padding: 34px 36px;
-  background: linear-gradient(120deg, #fdf1dc 0%, #f8e6c6 100%);
+  background: var(--accent-soft);
   overflow: hidden;
 }
 
@@ -1371,11 +1523,9 @@ ol {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 10px 24px rgba(15, 118, 110, 0.24);
   }
   50% {
-    transform: scale(1.04);
-    box-shadow: 0 14px 30px var(--primary-glow);
+    transform: scale(1.03);
   }
 }
 
@@ -1652,13 +1802,11 @@ ol {
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
-  background:
-    linear-gradient(135deg, var(--primary), var(--primary-strong));
+  background: var(--primary);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 
 .sidebar-profile-text {

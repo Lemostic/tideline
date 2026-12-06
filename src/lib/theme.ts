@@ -292,8 +292,6 @@ export function buildThemePalette(colors: ThemeBaseColors): ThemePalette {
   const glassHover = alpha(surfaceHover, 0.56);
   const glassControl = alpha(surface, 0.6);
   const glassFloat = alpha(surface, 0.74);
-  const glassPrimaryGlow = alpha(primary, 0.5);
-  const glassAccentGlow = alpha(accent, 0.32);
   // 数据色对应的淡染底：看板色板里四种语义色的小面积背景
   const dataBlue = '#4c8dff';
   const dataAmber = '#e9a23b';
@@ -361,8 +359,6 @@ export function buildThemePalette(colors: ThemeBaseColors): ThemePalette {
     '--lg-specular': alpha('#ffffff', 0.22),
     '--lg-ambient': alpha(ink, 0.1),
     '--lg-contact': alpha(ink, 0.06),
-    '--glass-primary-glow': glassPrimaryGlow,
-    '--glass-accent-glow': glassAccentGlow,
     '--glass-shadow': `0 18px 46px ${alpha(ink, 0.1)}, 0 2px 8px ${alpha(ink, 0.04)}`,
     '--glass-shadow-hover': `0 24px 60px ${alpha(ink, 0.14)}, 0 4px 14px ${alpha(ink, 0.06)}`,
     '--glass-inner': `inset 0 1px 0 ${alpha('#ffffff', 0.9)}, inset 0 -1px 0 ${alpha('#ffffff', 0.16)}`,

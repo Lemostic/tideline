@@ -43,6 +43,8 @@ export interface Settings {
   themeDefaultVersion: number;
   /** 全局卡片尺寸，卡片画廊统一引用 */
   cardSize: CardSize;
+  /** 侧边栏折叠成图标轨（64px），只在竖线上的小三角切换 */
+  sidebarCollapsed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customTheme: DEFAULT_CUSTOM_THEME,
   themeDefaultVersion: 2,
   cardSize: DEFAULT_CARD_SIZE,
+  sidebarCollapsed: false,
 };
 
 const STORAGE_KEY = 'tideline.settings.v1';
@@ -93,6 +96,7 @@ function normalize(raw: unknown): Settings {
     customTheme,
     themeDefaultVersion: 2,
     cardSize: normalizeCardSize(value.cardSize),
+    sidebarCollapsed: Boolean(value.sidebarCollapsed),
   };
 }
 

@@ -272,11 +272,11 @@
 }
 
 .team-record.is-done {
-  background: rgba(15, 118, 110, 0.025);
+  background: color-mix(in srgb, var(--primary) 3%, transparent);
 }
 
 .team-record.is-absent {
-  background: rgba(217, 83, 74, 0.04);
+  background: color-mix(in srgb, var(--danger) 4%, transparent);
 }
 
 .team-record.is-absent:hover {
@@ -298,7 +298,10 @@
   flex: 0 0 auto;
   align-items: center;
   opacity: 0;
-  transition: opacity var(--dur-state) var(--ease);
+  transform: translateX(-2px);
+  transition:
+    opacity var(--dur-state) var(--ease),
+    transform var(--dur-state) var(--ease);
 }
 
 .team-record:hover .ot-select,
@@ -308,6 +311,7 @@
 .ot-select:focus-within,
 .is-selecting .ot-select {
   opacity: 1;
+  transform: none;
 }
 
 .team-record-date {
@@ -850,6 +854,7 @@
   color: var(--ink);
   font-size: 22px;
   font-weight: 720;
+  letter-spacing: -0.015em; /* 大字号收紧字距，与页头 h1 同一口径 */
 }
 
 .project-star-button {
@@ -2091,10 +2096,24 @@
   color: #fff;
 }
 
-/* 日历面板里的周末 */
+/* 日历面板里的周末：文字着色 + 一层淡淡的暖底，周末列读成一条色带。
+   悬停不退成灰底（第二条与全局悬停规则同权重、但多一个类，优先级更高）；
+   选中态显式交给 primary 实底，不用让 antd 与这里打架 */
 .ot-picker-weekend {
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+.ant-picker-dropdown .ant-picker-cell > .ot-picker-weekend,
+.ant-picker-dropdown
+  .ant-picker-cell:not(.ant-picker-cell-selected)
+  > .ot-picker-weekend:hover {
+  background: var(--accent-soft);
+}
+
+.ant-picker-dropdown .ant-picker-cell-selected > .ot-picker-weekend {
+  background: var(--primary);
+  color: #fff;
 }
 
 /* 成员多选：按角色分组，勾角色名整组选 */
@@ -2110,6 +2129,8 @@
   font-weight: 400;
 }
 
+/* 成员多选列表：内容够滚时上下边缘渐隐（scroll edge effects），
+   滚到底后阴影自动退场 —— 用 local/scroll 双层背景附件实现，纯 CSS */
 .ot-member-picker {
   display: flex;
   max-height: 196px;
@@ -2118,7 +2139,15 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-muted);
+  background:
+    linear-gradient(var(--surface-muted) 30%, transparent) center top,
+    linear-gradient(transparent, var(--surface-muted) 70%) center bottom,
+    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--ink) 12%, transparent), transparent) center top,
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 12%, transparent), transparent) center bottom;
+  background-repeat: no-repeat;
+  background-color: var(--surface-muted);
+  background-size: 100% 34px, 100% 34px, 100% 12px, 100% 12px;
+  background-attachment: local, local, scroll, scroll;
   overflow-y: auto;
 }
 
@@ -2196,6 +2225,7 @@
   font-size: 18px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .leave-summary strong em {
@@ -2319,11 +2349,11 @@
 }
 
 .leave-cal-cell.is-l2 {
-  background: rgba(15, 118, 110, 0.42);
+  background: color-mix(in srgb, var(--primary) 42%, transparent);
 }
 
 .leave-cal-cell.is-l3 {
-  background: rgba(15, 118, 110, 0.66);
+  background: color-mix(in srgb, var(--primary) 66%, transparent);
 }
 
 .leave-cal-cell.is-l4 {

@@ -949,7 +949,7 @@
 }
 
 .board-batch-btn.is-active {
-  border-color: var(--primary-glow);
+  border-color: var(--primary-soft-2);
   background: var(--primary-soft);
   color: var(--primary-strong);
 }
@@ -1019,7 +1019,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 12px;
-  border: 1px solid var(--primary-glow);
+  border: 1px solid var(--primary-soft-2);
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.96);
   box-shadow: var(--shadow-lg, 0 12px 32px var(--shadow-lg));

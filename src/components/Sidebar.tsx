@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { BrandMark, Icon, type IconName } from '@/components/Icon';
 import { dueBucket } from '@/lib/date';
 import { useSnapshot } from '@/store/appStore';
@@ -23,12 +24,40 @@ const WORKSPACE_NAV: NavEntry[] = [
   { to: '/team', label: '项目管理', icon: 'users' },
 ];
 
+/**
+ * 活动高亮滑块的位置：量出 .nav-item.active 在 .nav 里的偏移。
+ * 布局提交后测量（避免首帧闪烁），路由切换与容器尺寸变化都重测。
+ */
+function useNavIndicator(navRef: React.RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>('.nav-item.active');
+      setBox(
+        active ? { top: active.offsetTop, height: active.offsetHeight } : null,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [navRef, pathname]);
+
+  return box;
+}
+
 export function Sidebar() {
   const snapshot = useSnapshot();
   const overdueCount = snapshot.cards.filter(
     (card) => !card.completed && dueBucket(card.dueDate) === 'overdue',
   ).length;
   const inboxCount = snapshot.inbox.length;
+  const navRef = useRef<HTMLElement>(null);
+  const indicator = useNavIndicator(navRef);
 
   return (
     <aside className="sidebar">
@@ -42,7 +71,24 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="nav" aria-label="工作台">
+      <nav ref={navRef} className="nav" aria-label="工作台">
+        {/*
+          活动高亮滑块：挂在 nav 顶部（画在条目后面），路由切换时
+          以弹簧缓动滑到新 active 项的位置，而不是旧位置熄灭、新位置点亮。
+        */}
+        <span
+          className="nav-indicator"
+          aria-hidden="true"
+          style={
+            indicator
+              ? {
+                  transform: `translateY(${indicator.top}px)`,
+                  height: `${indicator.height}px`,
+                  opacity: 1,
+                }
+              : { opacity: 0 }
+          }
+        />
         {WORKSPACE_NAV.map((entry) => (
           <NavLink
             key={entry.to}

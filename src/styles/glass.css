@@ -13,12 +13,13 @@
   --glass-blur-thick: 24px;
   --glass-saturation: 1.55;
   --lg-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
-  /* 环境海面：真实背景与玻璃折射层共用同一份色场，保证折射位置对得上。 */
+  /* 环境海面：真实背景与玻璃折射层共用同一份色场，保证折射位置对得上。
+     「晨雾」底：只保留主色一个色相的两片极淡 halo（14% / 8%）加原有
+     线性渐变——背景是一块安静的单色材料；强调色留给图表、徽标与高光，
+     不再以整片色斑的形式和玻璃抢戏。 */
   --lg-sea:
-    radial-gradient(ellipse 40% 34% at 14% 16%, var(--glass-primary-glow), transparent 68%),
-    radial-gradient(ellipse 32% 28% at 86% 8%, var(--glass-accent-glow), transparent 68%),
-    radial-gradient(ellipse 48% 40% at 78% 84%, var(--glass-primary-glow), transparent 70%),
-    radial-gradient(ellipse 36% 32% at 26% 88%, var(--glass-accent-glow), transparent 72%),
+    radial-gradient(ellipse 52% 44% at 16% 12%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 72%),
+    radial-gradient(ellipse 58% 50% at 84% 96%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 74%),
     linear-gradient(145deg, var(--bg-app) 0%, var(--surface-sunken) 54%, var(--bg-app) 100%);
   /* 只出现在玻璃内部的细纹，用来让边缘折射可被看见。 */
   --lg-caustic:
@@ -71,11 +72,10 @@
   inset: 0;
   background-image:
     var(--lg-grain),
-    radial-gradient(ellipse 58% 16% at 8% 30%, rgba(255, 255, 255, 0.55), transparent 74%),
-    radial-gradient(ellipse 46% 12% at 94% 64%, rgba(255, 255, 255, 0.42), transparent 72%),
-    radial-gradient(ellipse 52% 26% at 54% 104%, rgba(25, 39, 44, 0.05), transparent 72%);
-  background-size: 180px 180px, auto, auto, auto;
-  opacity: 0.6;
+    radial-gradient(ellipse 58% 16% at 8% 30%, rgba(255, 255, 255, 0.5), transparent 74%),
+    radial-gradient(ellipse 46% 12% at 94% 64%, rgba(255, 255, 255, 0.38), transparent 72%);
+  background-size: 180px 180px, auto, auto;
+  opacity: 0.55;
   mix-blend-mode: soft-light;
 }
 
@@ -220,7 +220,27 @@
     inset 0 -1px 0 var(--lg-rim-dim);
 }
 
-.app-shell--glass .nav-item.active,
+/* 活动底色移到 .nav-indicator 滑块上（跟条目一起滑动），玻璃配方原样搬过去；
+   背景第一层仍是 background-attachment: fixed 的指针镜面光斑，
+   滑块在哪个条目上，光斑就在哪里 */
+.app-shell--glass .nav-indicator {
+  background:
+    radial-gradient(
+      150px circle at var(--lg-px, 30%) var(--lg-py, 0%),
+      var(--lg-specular),
+      transparent 72%
+    ),
+    linear-gradient(145deg, var(--glass-sheen), transparent 48%),
+    var(--glass-surface-strong);
+  background-attachment: fixed, scroll, scroll;
+  box-shadow:
+    inset 2px 0 0 var(--primary),
+    inset 0 1px 0 var(--lg-rim),
+    inset 0 -1px 0 var(--lg-rim-dim),
+    0 1px 2px var(--lg-contact),
+    0 8px 22px var(--lg-ambient);
+}
+
 .app-shell--glass .sidebar-utility-link.is-active,
 .app-shell--glass .sidebar-gear.is-active {
   background:

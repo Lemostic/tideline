@@ -4,7 +4,7 @@ import { App as AntdApp, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
-import { BrandMark } from '@/components/Icon';
+import { BrandMark, Icon } from '@/components/Icon';
 import { buildAntdTheme } from '@/lib/antdTheme';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LiquidGlassFilters } from '@/components/LiquidGlassFilters';
@@ -50,6 +50,8 @@ export default function App() {
   const themeId = useSettingsStore((state) => state.themeId);
   const customTheme = useSettingsStore((state) => state.customTheme);
   const cardSize = useSettingsStore((state) => state.cardSize);
+  const sidebarCollapsed = useSettingsStore((state) => state.sidebarCollapsed);
+  const updateSettings = useSettingsStore((state) => state.update);
   // antd 组件跟随同一套预设/自定义主题;主题变化时重建 ThemeConfig
   const antdTheme = useMemo(() => buildAntdTheme(themeId, customTheme), [themeId, customTheme]);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -104,9 +106,23 @@ export default function App() {
     <ConfigProvider theme={antdTheme} locale={zhCN}>
       <AntdApp>
         <HashRouter>
-          <div className="app-shell app-shell--glass" ref={shellRef}>
+          <div
+            className={`app-shell app-shell--glass${sidebarCollapsed ? ' app-shell--rail' : ''}`}
+            ref={shellRef}
+          >
             <LiquidGlassFilters />
             <Sidebar />
+            {/* 折叠开关：骑在侧栏右缘的竖线上，小三角指向折叠方向 */}
+            <button
+              type="button"
+              className="sidebar-rail-toggle"
+              aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
+              aria-pressed={sidebarCollapsed}
+              title={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
+              onClick={() => updateSettings({ sidebarCollapsed: !sidebarCollapsed })}
+            >
+              <Icon name={sidebarCollapsed ? 'chevron-right' : 'chevron-left'} size={12} />
+            </button>
             <div className="app-main">
               <TopBar />
               {error ? (
