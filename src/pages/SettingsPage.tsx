@@ -191,11 +191,14 @@ export function SettingsPage() {
               className="select settings-select"
               value={settings.startPage}
               onChange={(event) =>
-                settings.update({ startPage: event.target.value as '/' | '/tasks' | '/inbox' })
+                settings.update({
+                  startPage: event.target.value as '/' | '/cockpit' | '/tasks' | '/inbox',
+                })
               }
               aria-label="启动页"
             >
               <option value="/">工作台</option>
+              <option value="/cockpit">驾驶舱</option>
               <option value="/tasks">我的任务</option>
               <option value="/inbox">收件箱</option>
             </AppSelect>

@@ -197,12 +197,26 @@ ol {
   margin-top: 1px;
 }
 
+/* 导航分组标题：主栏里是小字标签；折叠成图标轨后文字退场，
+   收成一条居中的细分隔线，分组感不丢（窄屏断点见文件末尾同款规则） */
 .sidebar-section {
-  padding: 16px 10px 6px;
+  padding: 12px 10px 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--faint);
   user-select: none;
+  white-space: nowrap;
+}
+
+.app-shell--rail .sidebar-section {
+  width: 24px;
+  height: 1px;
+  margin: 6px auto 1px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--line);
+  color: transparent;
+  font-size: 0;
 }
 
 .nav {
@@ -1674,9 +1688,20 @@ ol {
   .nav-label,
   .nav-count,
   .nav-meta,
-  .vip-tag,
-  .sidebar-section {
+  .vip-tag {
     display: none;
+  }
+
+  /* 窄屏图标轨：分组标题同样收成分隔线，与手动折叠态一致 */
+  .sidebar-section {
+    width: 24px;
+    height: 1px;
+    margin: 6px auto 1px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--line);
+    color: transparent;
+    font-size: 0;
   }
 
   .nav-item {

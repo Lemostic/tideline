@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { BrandMark, Icon, type IconName } from '@/components/Icon';
 import { dueBucket } from '@/lib/date';
@@ -11,17 +11,44 @@ interface NavEntry {
   end?: boolean;
 }
 
-const WORKSPACE_NAV: NavEntry[] = [
-  { to: '/', label: '工作台', icon: 'home', end: true },
-  { to: '/tasks', label: '我的任务', icon: 'check-circle' },
-  { to: '/inbox', label: '收件箱', icon: 'inbox' },
-  { to: '/templates', label: '模板中心', icon: 'layout-grid' },
-  { to: '/requirements', label: '需求拆解', icon: 'file-text' },
-  { to: '/import', label: '导入看板', icon: 'download' },
-  { to: '/dashboard', label: '仪表盘', icon: 'chart' },
-  { to: '/board-sets', label: '看板集', icon: 'layers' },
-  { to: '/goals', label: '目标', icon: 'target' },
-  { to: '/team', label: '项目管理', icon: 'users' },
+interface NavGroup {
+  label: string;
+  entries: NavEntry[];
+}
+
+/**
+ * 主导航分三组：每天进出的「日常」、围绕看板的视图与项目台账「看板与项目」、
+ * 用来产出新看板的「工具」。组标题画在同一个 .nav 里，活动滑块跨组时连续滑动。
+ */
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: '日常',
+    entries: [
+      { to: '/', label: '工作台', icon: 'home', end: true },
+      { to: '/cockpit', label: '驾驶舱', icon: 'compass' },
+      { to: '/tasks', label: '我的任务', icon: 'check-circle' },
+      { to: '/inbox', label: '收件箱', icon: 'inbox' },
+    ],
+  },
+  {
+    label: '看板与项目',
+    entries: [
+      { to: '/boards', label: '看板', icon: 'layout-grid' },
+      { to: '/timeline', label: '时间线', icon: 'gantt' },
+      { to: '/board-sets', label: '看板集', icon: 'layers' },
+      { to: '/dashboard', label: '仪表盘', icon: 'chart' },
+      { to: '/goals', label: '目标', icon: 'target' },
+      { to: '/team', label: '项目管理', icon: 'users' },
+    ],
+  },
+  {
+    label: '工具',
+    entries: [
+      { to: '/templates', label: '模板中心', icon: 'copy' },
+      { to: '/requirements', label: '需求拆解', icon: 'file-text' },
+      { to: '/import', label: '导入看板', icon: 'download' },
+    ],
+  },
 ];
 
 /**
@@ -71,7 +98,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav ref={navRef} className="nav" aria-label="工作台">
+      <nav ref={navRef} className="nav" aria-label="主导航">
         {/*
           活动高亮滑块：挂在 nav 顶部（画在条目后面），路由切换时
           以弹簧缓动滑到新 active 项的位置，而不是旧位置熄灭、新位置点亮。
@@ -89,25 +116,30 @@ export function Sidebar() {
               : { opacity: 0 }
           }
         />
-        {WORKSPACE_NAV.map((entry) => (
-          <NavLink
-            key={entry.to}
-            to={entry.to}
-            end={entry.end}
-            className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-            title={entry.label}
-          >
-            <span className="nav-icon">
-              <Icon name={entry.icon} size={17} />
-            </span>
-            <span className="nav-label">{entry.label}</span>
-            {entry.to === '/tasks' && overdueCount > 0 ? (
-              <span className="nav-count">{overdueCount > 99 ? '99+' : overdueCount}</span>
-            ) : null}
-            {entry.to === '/inbox' && inboxCount > 0 ? (
-              <span className="nav-meta">{inboxCount}</span>
-            ) : null}
-          </NavLink>
+        {NAV_GROUPS.map((group) => (
+          <Fragment key={group.label}>
+            <div className="sidebar-section">{group.label}</div>
+            {group.entries.map((entry) => (
+              <NavLink
+                key={entry.to}
+                to={entry.to}
+                end={entry.end}
+                className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                title={entry.label}
+              >
+                <span className="nav-icon">
+                  <Icon name={entry.icon} size={17} />
+                </span>
+                <span className="nav-label">{entry.label}</span>
+                {entry.to === '/tasks' && overdueCount > 0 ? (
+                  <span className="nav-count">{overdueCount > 99 ? '99+' : overdueCount}</span>
+                ) : null}
+                {entry.to === '/inbox' && inboxCount > 0 ? (
+                  <span className="nav-meta">{inboxCount}</span>
+                ) : null}
+              </NavLink>
+            ))}
+          </Fragment>
         ))}
       </nav>
 
@@ -127,10 +159,12 @@ export function Sidebar() {
           title="设置（Ctrl + ,）"
           aria-label="设置"
         >
-          <span className="sidebar-profile-avatar" aria-hidden="true">L</span>
+          <span className="sidebar-profile-avatar" aria-hidden="true">
+            <Icon name="settings" size={15} />
+          </span>
           <span className="sidebar-profile-text">
-            <strong>Lemostic</strong>
-            <small>本机用户 · 设置</small>
+            <strong>设置</strong>
+            <small>外观、启动页与本地数据</small>
           </span>
         </NavLink>
       </div>

@@ -7,7 +7,8 @@ import { useUiStore } from '@/store/uiStore';
 import { useUpdateStore } from '@/store/updateStore';
 
 const SECTION_LABELS: Record<string, string> = {
-  '/': '驾驶舱',
+  '/': '工作台',
+  '/cockpit': '驾驶舱',
   '/tasks': '我的任务',
   '/inbox': '收件箱',
   '/templates': '模板中心',
@@ -95,10 +96,10 @@ export function TopBar() {
   const project = projectId ? snapshot.projects.find((item) => item.id === projectId) : undefined;
   const crumb = board ? (
     <>
-      <button className="btn btn-icon" onClick={() => navigate('/')} aria-label="返回驾驶舱">
+      <button className="btn btn-icon" onClick={() => navigate('/')} aria-label="返回工作台">
         <Icon name="arrow-left" size={15} />
       </button>
-      <span>驾驶舱</span>
+      <span>工作台</span>
       <Icon name="chevron-right" size={12} />
       <strong>{board.title}</strong>
     </>
@@ -122,10 +123,10 @@ export function TopBar() {
     </>
   ) : project ? (
     <>
-      <button className="btn btn-icon" onClick={() => navigate('/team')} aria-label="返回项目空间">
+      <button className="btn btn-icon" onClick={() => navigate('/team')} aria-label="返回项目管理">
         <Icon name="arrow-left" size={15} />
       </button>
-      <span>项目空间</span>
+      <span>项目管理</span>
       <Icon name="chevron-right" size={12} />
       <strong>{project.name}</strong>
     </>

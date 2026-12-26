@@ -20,7 +20,10 @@ import {
   type ThemeId,
 } from '@/lib/theme';
 
-export type StartPage = '/' | '/tasks' | '/inbox';
+export type StartPage = '/' | '/cockpit' | '/tasks' | '/inbox';
+
+/** 启动页候选：与侧栏「日常」组的四个页面一致 */
+const START_PAGES: readonly StartPage[] = ['/', '/cockpit', '/tasks', '/inbox'];
 
 export interface Settings {
   /** 打开看板时默认进入的视图 */
@@ -73,7 +76,7 @@ function normalize(raw: unknown): Settings {
   const weekStartsOn = value.weekStartsOn === 0 ? 0 : 1;
   const hideCompletedByDefault = Boolean(value.hideCompletedByDefault);
   const showDependencyLines = value.showDependencyLines !== false;
-  const startPage: StartPage = ['/', '/tasks', '/inbox'].includes(value.startPage as string)
+  const startPage: StartPage = START_PAGES.includes(value.startPage as StartPage)
     ? (value.startPage as StartPage)
     : DEFAULT_SETTINGS.startPage;
   const autoCheckUpdates = Boolean(value.autoCheckUpdates);

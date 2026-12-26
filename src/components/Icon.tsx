@@ -117,6 +117,12 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 7v5l3.5 2" />
     </>
   ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+    </>
+  ),
   trash: (
     <>
       <path d="M3 6h18" />
