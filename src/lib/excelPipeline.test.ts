@@ -7,7 +7,11 @@ import { buildTemplateBytes, TEMPLATE_SHEET_NAME } from '@/lib/excelTemplate';
 /**
  * 端到端管道测试：模板生成 → 填数据 → 读文件 → 解析成任务清单。
  * 覆盖前端 exceljs 动态加载、表头映射与字段解析的整条链路。
+ *
+ * exceljs 是重量级依赖（动态 import + 解压），冷缓存或高负载机器上
+ * 首次加载可能超过默认 5s（V0.20.1 期间实测两次抖动），整文件放宽到 30s。
  */
+const EXCELJS_TIMEOUT = 30_000;
 async function loadExcelJs(): Promise<new () => ExcelJsWorkbook> {
   const mod = (await import('exceljs')) as unknown as {
     default?: { Workbook?: new () => ExcelJsWorkbook };
@@ -39,7 +43,7 @@ describe('Excel 导入管道', () => {
     const guide = workbook.getWorksheet('填写说明');
     expect(guide).toBeTruthy();
     expect(guide?.getCell('A1').value).toContain('导入模板');
-  });
+  }, EXCELJS_TIMEOUT);
 
   it('模板能生成、能填数据、能被读回并解析成任务', async () => {
     // 1. 生成模板
@@ -110,7 +114,7 @@ describe('Excel 导入管道', () => {
     expect(parsed.cards[1].priority).toBe('medium');
     expect(parsed.cards[1].estimatedMinutes).toBe(90);
     expect(parsed.cards[2].listTitle).toBe('待办');
-  });
+  }, EXCELJS_TIMEOUT);
 
   it('CSV 也能读出同样的结构', async () => {
     const csv = [
@@ -126,10 +130,10 @@ describe('Excel 导入管道', () => {
     expect(parsed.cards).toHaveLength(2);
     expect(parsed.cards[0].dueDate).toBe('2026-11-08');
     expect(parsed.cards[0].priority).toBe('high');
-  });
+  }, EXCELJS_TIMEOUT);
 
   it('不支持的格式给出明确提示', async () => {
     const file = new File([new Uint8Array([1, 2, 3])], '老表格.xls');
     await expect(readImportFile(file)).rejects.toThrow('.xls');
-  });
+  }, EXCELJS_TIMEOUT);
 });
