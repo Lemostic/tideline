@@ -142,7 +142,9 @@
   scroll-snap-type: x proximity;
 }
 
-/* 五个时间桶固定一行等分宽度；窄到 152px 以下才横向滚动 */
+/* 五个时间桶固定一行；宽度按任务数加权（grow 由 MyTasksPage 内联写入：
+   每张卡一份、封顶 8 份，空列保底 1 份），窄到最小宽以下才横向滚动；
+   flex-grow 可动画，筛选切换时列宽平滑重排 */
 .tasks-col {
   display: flex;
   flex: 1 1 0;
@@ -154,6 +156,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface-muted);
   scroll-snap-align: start;
+  transition: flex-grow var(--dur-state) var(--ease);
 }
 
 .tasks-col-head {

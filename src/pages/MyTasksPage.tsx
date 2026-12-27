@@ -174,6 +174,12 @@ export function MyTasksPage() {
               <section
                 key={group.meta.key}
                 className={`tasks-col tone-${group.meta.tone}`}
+                style={{
+                  /* 宽度按任务数加权：每张卡加一份、封顶 8 份，空列保底 1 份——
+                     空列不浪费宽度，满列标题不被挤压；封顶保证大量无日期任务
+                     不会挤掉已逾期 / 今天到期这些紧急列 */
+                  flexGrow: 1 + Math.min(group.cards.length, 8),
+                }}
                 aria-label={group.meta.label}
               >
                 <header className="tasks-col-head">
